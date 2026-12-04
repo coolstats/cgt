@@ -125,14 +125,16 @@ function Invoke-RestMethod {
     if ($Uri -match '/contributors\?') {
         if ($script:auditCase -eq 'paged-contributor') {
             if ($Uri -like '*page=2') { return @{login='blocked'} }
-            return (1..100 | ForEach-Object { @{login='coolstats'} })
+            Write-Output -NoEnumerate @(1..100 | ForEach-Object { @{login='coolstats'} })
+            return
         }
         return @{login='coolstats'}
     }
     if ($Uri -match '/collaborators\?') { return @{login='coolstats'} }
-    if ($Uri -match '/commits\?') { return }
+    if ($Uri -match '/commits\?') { Write-Output -NoEnumerate @(); return }
     if ($Uri -match '/releases\?') {
-        return @{ id=1; author=@{login=$(if ($script:auditCase -eq 'wrong-release') {'blocked'} else {'coolstats'})} }
+        Write-Output -NoEnumerate @(@{ id=1; author=@{login=$(if ($script:auditCase -eq 'wrong-release') {'blocked'} else {'coolstats'})} })
+        return
     }
     if ($Uri -match '/assets\?') {
         return @{ uploader=@{login=$(if ($script:auditCase -eq 'wrong-uploader') {'blocked'} else {'coolstats'})} }

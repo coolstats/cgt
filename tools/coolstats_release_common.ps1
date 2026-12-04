@@ -110,7 +110,13 @@ function Assert-CgtGitHubIdentity {
         }
         function Read-CgtApi {
             param([string]$ApiPath, [switch]$AllowEmpty)
-            try { return Invoke-RestMethod -Uri ('https://api.github.com' + $ApiPath) -Headers $headers -ErrorAction Stop }
+            try {
+                # Windows PowerShell REST responses can arrive as one pipeline
+                # object containing an entire JSON array, including empty arrays.
+                # Enumerate explicitly so page sizes and empty lists are correct.
+                $response = Invoke-RestMethod -Uri ('https://api.github.com' + $ApiPath) -Headers $headers -ErrorAction Stop
+                foreach ($responseItem in $response) { Write-Output $responseItem }
+            }
             catch {
                 if ($AllowEmpty -and $_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 409) { return }
                 throw 'GitHub identity/provenance audit could not complete. Publishing must stop.'
