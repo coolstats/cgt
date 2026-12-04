@@ -1,0 +1,6 @@
+#!/bin/sh
+if [ "$COOLSTATS_RELEASE_GUARD" != "1" ]; then
+    echo "Use tools/commit_coolstats_release.ps1; direct commits are blocked." >&2
+    exit 1
+fi
+exec powershell.exe -NoProfile -File "$(git rev-parse --show-toplevel)/tools/validate_coolstats_release_git.ps1"

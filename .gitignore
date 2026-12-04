@@ -1,0 +1,12 @@
+.tools/
+.reference/
+.backups/
+dist/
+__pycache__/
+
+# Private local instructions and screenshots must never be published.
+/SAFE.md
+/AGENTS.md
+/SETUP.md
+/.local/
+/*.png

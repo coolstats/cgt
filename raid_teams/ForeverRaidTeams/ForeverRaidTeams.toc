@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: |cff00ccffCool Guild Tools|r
+## Notes: Guild search, raid rosters, shared roles and professions in one addon.
+## Author: coolstats
+## Version: 0.9.10
+## SavedVariables: ForeverRaidTeamsDB
+
+Model.lua
+Sync.lua
+Core.lua
+Invites.lua
+Groups.lua
+UI.lua
+Roster.lua
+Professions.lua
+Search.lua
+Native.lua
+GuildLookup.lua

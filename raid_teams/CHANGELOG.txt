@@ -1,0 +1,58 @@
+Cool Guild Tools 0.9.10
+
+Lightweight guild tools for WoW Forever featuring guild search, synced raid
+rosters, shared roles and professions, team invites, and automatic raid group
+organisation.
+
+Changes in 0.9.10
+- Raised the selected player's name by four pixels for more space above the
+  profession and Armory circles.
+
+Recent improvements
+- Centered the selected player's name with larger, heavier outlined text and
+  preserved class colors.
+- Renamed the addon Cool Guild Tools and added a neon-blue addon-list title.
+- Placed the engineer count beside the DPS count, with an Engineering icon.
+- Added two profession circles and a blue-bordered Armory button to the selected
+  player's panel, keeping individual roster rows clear.
+
+Included features
+- Guild search by name, class, level, zone, guild rank, public note, shared role,
+  profession and skill. Filtered names open Blizzard's member details.
+- Named Role and Prof. columns in the normal guild roster and search results.
+- Four named raid teams, each with 20 slots across four groups.
+- Quick additions to available slots, drag-and-drop moves/swaps, double-click
+  removal and a confirmed Clear roster action.
+- Outside-guild guests marked (ext.), with manual class, role and spec settings.
+- Role/spec icons, online specialization requests and cached player reports.
+- Team invitations and optional automatic raid subgroup placement, including
+  late joins. Raid leader/assistant permissions are required for live grouping.
+- A shared Professions directory with primary and secondary skills, filters,
+  offline profiles, update times and direct player editing shortcuts.
+- Copyable EU/US Forever Armory links, including guests.
+- Onyxia readiness requests that check for a carried Drakefire Amulet, excluding
+  bank storage; unavailable responses are reported as Unknown.
+- Paced synchronization through hidden guild addon messages and saved per-guild
+  rosters, roles and profession records.
+- Reused UI elements and cleanup of temporary searches and editors on close.
+
+Permissions and usage
+- Everyone with the addon can view shared teams.
+- The Guild Master and first officer rank (guild ranks 0 and 1) can manage teams
+  and edit everyone's roles and professions. Other members can edit their own
+  role and professions only.
+- Profession profiles are manually maintained. Unknown guest professions do not
+  count as known engineers.
+- Shared views and player-report requests require the addon on participating
+  clients. Invitation recipients do not need it.
+- Roster catch-up needs an online authorized editor with the current data.
+- Enable automatic grouping on one controlling player at a time; it pauses in
+  combat and stops when the Raid Rosters tab closes.
+
+Installation
+- Extract the ZIP's ForeverRaidTeams folder into your WoW Forever Interface/AddOns
+  directory and enable Cool Guild Tools. Open Guild & Communities, then choose
+  Raid Rosters or Professions.
+- Updating keeps the original ForeverRaidTeams folder and ForeverRaidTeamsDB
+  saved-data name, preserving existing rosters and profiles.
+- WoW Forever only; Interface 16001. No separate GuildLookup addon is required.
