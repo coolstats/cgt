@@ -4,7 +4,7 @@ A small search field inside **Guild & Communities → Guild roster**, alongside
 **Show Offline Members**. Targets Forever Interface **16001**. No libraries,
 settings panel, saved variables or addon-message traffic of its own.
 
-**Included in Cool Guild Tools 0.9.12.** All runtime files now live in
+**Included in Cool Guild Tools 0.9.13.** All runtime files now live in
 `raid_teams/ForeverRaidTeams/` and load from one manifest/private namespace.
 Install only the combined addon; this directory retains documentation, tests and
 forwarding build/install commands. A named Prof. column beside Role shows both

@@ -1,8 +1,11 @@
-# Cool Guild Tools — 0.9.12
+# Cool Guild Tools — 0.9.13
 
 One addon includes the guild search field, shared role/spec ledger, four raid
 rosters and the Professions tab. The former Guild Lookup runtime is included in
 the same manifest and private namespace. It no longer needs a separate addon.
+
+**0.9.13 moves status dots to the far left**, before the class/spec icon, in both
+assigned rows and drag previews. Player-name alignment is retained.
 
 **0.9.12 adds Whisper and player status to Raid Rosters.** Right-click an assigned
 player and choose Whisper to open Blizzard's normal whisper composer. All ranks
@@ -477,7 +480,7 @@ Or run from the workspace:
 .\raid_teams\Build.ps1
 ```
 
-The build produces `dist/CoolGuildTools-0.9.12.zip` containing only the manifest
+The build produces `dist/CoolGuildTools-0.9.13.zip` containing only the manifest
 and eleven runtime Lua files, plus the project's MIT license. Tests and tools are excluded. There are no bundled
 libraries or external services. Targets Forever Interface 16001 / Lua 5.1.4.
 
