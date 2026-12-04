@@ -1,16 +1,23 @@
-Cool Guild Tools 0.9.11
+Cool Guild Tools 0.9.12
 
 Lightweight guild tools for WoW Forever featuring guild search, synced raid
 rosters, shared roles and professions, team invites, and automatic raid group
 organisation.
 
-Changes in 0.9.11
-- Fixed Holy Priest using the Holy Paladin specialization icon. Holy Priest now
-  uses Guardian Spirit artwork; Holy Paladin retains its existing Holy icon.
-- The corrected shared mapping applies to raid slots, guild roster/search rows,
-  candidate lists and drag previews. Existing saved specs need no changes.
+Changes in 0.9.12
+- Added Whisper to assigned players' right-click menu, including guests and for
+  ordinary viewers. This opens the normal whisper input without sending a message.
+- Added small status dots beside assigned names and in drag previews: green for
+  online, grey for offline, amber when unknown. Hover for the status text.
+- Guild status comes from the existing guild roster; live party/raid connection
+  data takes priority when available. Ungrouped guests remain unknown.
+- Connection, group and name updates refresh the dots without resetting search.
+  The temporary unit cache and event subscriptions are released on close.
+- No extra synchronization messages, saved presence records or polling.
 
 Recent improvements
+- Corrected Holy Priest to use Guardian Spirit artwork instead of Holy Paladin's
+  icon throughout raid rosters, guild rows, search results and drag previews.
 - Raised the selected player's name for more space above the detail circles.
 - Centered the selected player's name with larger, heavier outlined text and
   preserved class colors.

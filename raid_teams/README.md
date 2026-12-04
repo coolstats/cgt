@@ -1,8 +1,22 @@
-# Cool Guild Tools — 0.9.11
+# Cool Guild Tools — 0.9.12
 
 One addon includes the guild search field, shared role/spec ledger, four raid
 rosters and the Professions tab. The former Guild Lookup runtime is included in
 the same manifest and private namespace. It no longer needs a separate addon.
+
+**0.9.12 adds Whisper and player status to Raid Rosters.** Right-click an assigned
+player and choose Whisper to open Blizzard's normal whisper composer. All ranks
+can use it, including for guests; the action does not send a message or edit the
+team. It also appears in the shared role/player menus.
+
+Small dots beside assigned names and in drag previews show green (online), grey
+(offline), or amber (unknown), with status text in the row tooltip. Known guild
+status uses the existing guild roster. When a character is in the current party
+or raid, readable live connection data takes priority. Guests outside that group
+remain unknown; presence is not guessed or requested through addon messages.
+Connection/group/name/restriction events update the dots while this tab is open,
+without resetting the query or rebuilding candidate lists. Closing drops the
+temporary unit map and event subscriptions. No presence data is saved or polled.
 
 **0.9.11 fixes Holy Priest's specialization icon** to use Guardian Spirit artwork
 instead of sharing Holy Paladin's icon. The shared mapping updates raid slots,
@@ -463,7 +477,7 @@ Or run from the workspace:
 .\raid_teams\Build.ps1
 ```
 
-The build produces `dist/CoolGuildTools-0.9.11.zip` containing only the manifest
+The build produces `dist/CoolGuildTools-0.9.12.zip` containing only the manifest
 and eleven runtime Lua files, plus the project's MIT license. Tests and tools are excluded. There are no bundled
 libraries or external services. Targets Forever Interface 16001 / Lua 5.1.4.
 
@@ -485,6 +499,7 @@ lua5.1 raid_teams/tests/ui.lua .reference roster
 lua5.1 raid_teams/tests/ui.lua .reference professions
 lua5.1 raid_teams/tests/ui.lua .reference guests
 lua5.1 raid_teams/tests/ui.lua .reference armory
+lua5.1 raid_teams/tests/ui.lua .reference presence
 .\raid_teams\tests\install.ps1
 ```
 

@@ -63,6 +63,10 @@ local function description()
     return root
 end
 local lastMenu
+local function menuItem(menu, title)
+    for _, item in ipairs(menu.items) do if item.title == title then return item end end
+    error("Missing menu item: " .. title)
+end
 MenuUtil = {CreateContextMenu = function(owner, callback)
     lastMenu = description(); callback(owner, lastMenu)
 end}
@@ -183,26 +187,27 @@ local _, roles = M.Count(C.db, 1, function(name) return C:RoleFor(name) end)
 check(roles[3] == 1, "raid role counts consume the shared ledger")
 local root = description()
 R:AppendMenu(root, raider.name)
-check(root.items[1].title == "Raid role" and #root.items[1].items == 4, "addon-owned role menu contains the role choices")
-root.items[1].items[2].callback()
+check(#menuItem(root, "Raid role").items == 4, "addon-owned role menu contains the role choices")
+menuItem(root, "Raid role").items[2].callback()
 check(C:RoleFor(raider.name) == 1 and widget.icon.atlas == "roleicon-tiny-tank", "right-click choice updates saved role and icon")
 
 -- Switch identity without reloading: current rank and GUID gate every write.
 C.me = raider
 widget.role.scripts.OnClick()
-check(lastMenu.items[2].title == "Raid role", "ordinary member can open their own role menu")
-lastMenu.items[2].items[4].callback()
+check(menuItem(lastMenu, "Raid role") ~= nil, "ordinary member can open their own role menu")
+menuItem(lastMenu, "Raid role").items[4].callback()
 check(C:RoleFor(raider.name) == 3, "ordinary member can set their own DPS role")
 local before = M.RoleDigest(C.db)
 check(not C:SetRole(officer.name, 1) and M.RoleDigest(C.db) == before, "ordinary member cannot set another member role directly")
 local denied = description()
 R:AppendMenu(denied, officer.name)
-check(#denied.items == 1 and denied.items[1].title == "Ask Onyxia readiness", "member can ask another player's readiness but cannot edit their role")
-root.items[1].items[3].callback() -- The old officer menu is still bound to the raider's own character.
+check(#denied.items == 2 and menuItem(denied, "Whisper") and menuItem(denied, "Ask Onyxia readiness"),
+    "member can whisper or ask readiness without gaining role editing")
+menuItem(root, "Raid role").items[3].callback() -- The old officer menu is still bound to the raider's own character.
 check(C:RoleFor(raider.name) == 2, "menu authorization is evaluated at click time")
 C.me = master
 local stale = description(); R:AppendMenu(stale, officer.name)
-C.me = raider; local staleBefore = M.RoleDigest(C.db); stale.items[1].items[2].callback()
+C.me = raider; local staleBefore = M.RoleDigest(C.db); menuItem(stale, "Raid role").items[2].callback()
 check(M.RoleDigest(C.db) == staleBefore, "an old officer menu cannot change somebody else after demotion")
 C.me = master
 
@@ -211,7 +216,7 @@ row.info = {name = officer.name}; initialized(row)
 check(widget.name == officer.name and not widget.spec:IsShown(), "recycled row clears the previous spec target")
 check(widget.prof.empty:IsShown() and not widget.prof.icons[1]:IsShown() and not widget.prof.icons[2]:IsShown(),
     "recycling a native row cannot retain another character's profession icons")
-widget.role.scripts.OnClick(); lastMenu.items[2].items[3].callback()
+widget.role.scripts.OnClick(); menuItem(lastMenu, "Raid role").items[3].callback()
 check(C:RoleFor(officer.name) == 2, "recycled role control edits its current member")
 row:Hide()
 check(widget.name == nil and not widget.role:IsVisible(), "released row drops its target while retaining the reusable skin")
@@ -274,7 +279,7 @@ C.db.records = realRecords; C.indexClock = nil
 local printed
 DEFAULT_CHAT_FRAME = {AddMessage = function(_, value) printed = value end}
 local readiness = description(); R:AppendMenu(readiness, C.me.name)
-readiness.items[3].callback()
+menuItem(readiness, "Ask Onyxia readiness").callback()
 check(printed and printed:find("Drakefire Amulet carried", 1, true), "right-click readiness action shows an explicit local self-report")
 cf:Hide()
 check(widget.name == nil, "closing the guild window drops role-control targets")

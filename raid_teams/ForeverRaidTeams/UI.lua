@@ -86,6 +86,66 @@ local function externalTag(parent, nameLabel)
     t:SetTextColor(0.55, 0.75, 0.94); t:Hide()
     return t
 end
+local function presenceDot(parent, nameLabel)
+    local t = parent:CreateTexture(nil, "ARTWORK")
+    t:SetSize(6, 6); t:SetPoint("RIGHT", nameLabel, "LEFT", -4, 0)
+    local mask = parent:CreateMaskTexture()
+    mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    mask:SetAllPoints(t); t:AddMaskTexture(mask); t:Hide()
+    return t
+end
+local function presenceStyle(online)
+    if online == true then return "Online", 0.3, 0.9, 0.45 end
+    if online == false then return "Offline", 0.48, 0.48, 0.48 end
+    return "Online status unknown", 0.9, 0.68, 0.3
+end
+local function setPresenceDot(texture, online)
+    local _, r, g, b = presenceStyle(online)
+    texture:SetColorTexture(r, g, b, 1); texture:Show()
+end
+local function readable(value) return not issecretvalue or not issecretvalue(value) end
+function UI:PlayerOnline(name)
+    if not readable(name) then return nil end
+    local canonical = C:Canonical(name)
+    if not canonical then return nil end
+    local live = self.livePresence and self.livePresence[canonical:lower()]
+    if live ~= nil then return live end
+    local member = C:Resolve(name)
+    if member and readable(member.online) and type(member.online) == "boolean" then return member.online end
+end
+function UI:RefreshPresence()
+    local live = self.livePresence or {}
+    self.livePresence = live
+    for key in pairs(live) do live[key] = nil end
+    if not UnitFullName or not UnitIsConnected or not GetNumGroupMembers or not IsInRaid then return end
+    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return end
+    local ok, raid = pcall(IsInRaid)
+    if not ok or not readable(raid) then return end
+    local countOK, count = pcall(GetNumGroupMembers)
+    if not countOK or not readable(count) or not M.Integer(count, 0, 40) then return end
+    local function readUnit(unit)
+        local success, character, realm = pcall(UnitFullName, unit)
+        if not success or not readable(character) or not readable(realm) or type(character) ~= "string"
+            or (realm ~= nil and type(realm) ~= "string") then return end
+        local connectedOK, connected = pcall(UnitIsConnected, unit)
+        if not connectedOK or not readable(connected) or type(connected) ~= "boolean" then return end
+        local name = C:Canonical(realm and realm ~= "" and (character .. "-" .. realm) or character)
+        if name and M.CleanText(name, 96) then live[name:lower()] = connected end
+    end
+    readUnit("player")
+    for i = 1, raid and count or math.min(4, math.max(0, count - 1)) do
+        readUnit((raid and "raid" or "party") .. i)
+    end
+end
+function UI:RefreshPresenceIcons()
+    for slot, row in ipairs(self.rows) do
+        local r = self:Record(slot)
+        if r then setPresenceDot(row.online, self:PlayerOnline(r[3])) else row.online:Hide() end
+    end
+    if self.drag and self.dragGhost then
+        setPresenceDot(self.dragGhost.online, self:PlayerOnline(self.drag.record[3]))
+    end
+end
 local function urlEncode(text)
     return (text:gsub("([^A-Za-z0-9._~%-])", function(c) return ("%%%02X"):format(c:byte()) end))
 end
@@ -347,10 +407,11 @@ function UI:BeginDrag(slot)
         ghost.role = ghost:CreateTexture(nil, "ARTWORK")
         ghost.role:SetPoint("RIGHT", -4, 0)
         ghost.text = label(ghost, "")
-        ghost.text:SetPoint("LEFT", 26, 0); ghost.text:SetPoint("RIGHT", -28, 0)
+        ghost.text:SetPoint("LEFT", 38, 0); ghost.text:SetPoint("RIGHT", -28, 0)
+        ghost.online = presenceDot(ghost, ghost.text)
         ghost.external = externalTag(ghost, ghost.text)
         ghost.spec = label(ghost, "", "GameFontDisableSmall")
-        ghost.spec:SetPoint("BOTTOMLEFT", 26, 2); ghost.spec:SetPoint("BOTTOMRIGHT", -28, 2); ghost.spec:SetHeight(10)
+        ghost.spec:SetPoint("BOTTOMLEFT", 38, 2); ghost.spec:SetPoint("BOTTOMRIGHT", -28, 2); ghost.spec:SetHeight(10)
     end
     self.dragGhost:SetScale(sourceScale / root:GetEffectiveScale())
     self.dragGhost:SetSize(source:GetSize())
@@ -361,9 +422,9 @@ function UI:BeginDrag(slot)
     local nameRight = external and -62 or -28
     self.dragGhost.external:SetShown(external)
     if source.spec:IsShown() then
-        self.dragGhost.text:SetPoint("TOPLEFT", 26, -2); self.dragGhost.text:SetPoint("TOPRIGHT", nameRight, -2)
+        self.dragGhost.text:SetPoint("TOPLEFT", 38, -2); self.dragGhost.text:SetPoint("TOPRIGHT", nameRight, -2)
     else
-        self.dragGhost.text:SetPoint("LEFT", 26, 0); self.dragGhost.text:SetPoint("RIGHT", nameRight, 0)
+        self.dragGhost.text:SetPoint("LEFT", 38, 0); self.dragGhost.text:SetPoint("RIGHT", nameRight, 0)
     end
     self.dragGhost.text:SetHeight(12)
     self.dragGhost.spec:SetText(specName(r[4], r[6])); self.dragGhost.spec:SetShown(source.spec:IsShown())
@@ -371,6 +432,7 @@ function UI:BeginDrag(slot)
     setRoleIcon(self.dragGhost.role, C:RoleFor(r[3]))
     self.dragGhost.text:SetText(short(r[3]))
     self.dragGhost.text:SetTextColor(classColor(r[4]))
+    setPresenceDot(self.dragGhost.online, self:PlayerOnline(r[3]))
     self.rows[slot]:SetAlpha(0.28)
     GameTooltip:Hide()
     local function follow()
@@ -736,7 +798,7 @@ function UI:CreateBrowser()
                 local slot = self:AssignmentSlot()
                 GameTooltip:AddLine(slot and ("Click name or + to add to Group " .. math.ceil(slot / 5)) or "This team is full (20/20)", 1, 1, 1)
             end
-            GameTooltip:AddLine("Right-click for shared role, professions and readiness", 1, 1, 1)
+            GameTooltip:AddLine("Right-click for Whisper and player actions", 1, 1, 1)
             GameTooltip:Show()
         end)
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -897,11 +959,12 @@ function UI:Layout()
             row.name:ClearAllPoints()
             local record = self:Record((group - 1) * 5 + i)
             local nameRight = record and not C:Resolve(record[3]) and -62 or -28
+            local nameLeft = record and 38 or 26
             if rowHeight >= 26 then
-                row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 26, -2)
+                row.name:SetPoint("TOPLEFT", row, "TOPLEFT", nameLeft, -2)
                 row.name:SetPoint("TOPRIGHT", row, "TOPRIGHT", nameRight, -2)
             else
-                row.name:SetPoint("LEFT", 26, 0)
+                row.name:SetPoint("LEFT", nameLeft, 0)
                 row.name:SetPoint("RIGHT", nameRight, 0)
             end
             row.name:SetHeight(12)
@@ -1068,6 +1131,7 @@ function UI:Refresh()
         self:CloseEditor(); self:ClearCandidates(); self.panel:Hide(); return
     end
     self.title:SetText(M.TeamName(C.db, self.team))
+    self:RefreshPresence()
     local count, roles, duplicates = M.Count(C.db, self.team, function(name) return C:RoleFor(name) end)
     self:RefreshEngineers()
     self.summary:SetText(("%d / 20    %s %d   %s %d   %s %d   |T%s:12:12:0:0|t %d%s")
@@ -1105,6 +1169,7 @@ function UI:Refresh()
             row.role:Hide(); row.spec:SetText(""); row.icon:Hide(); row:SetAlpha(1)
         end
     end
+    self:RefreshPresenceIcons()
     self.rename:SetEnabled(editable)
     self.autoGroups:SetEnabled((editable and count > 0) or addon.Grouping.run ~= nil)
     self.clearRoster:SetEnabled(editable and count > 0)
@@ -1321,9 +1386,10 @@ function UI:Install()
             row.icon:SetPoint("LEFT", 4, 0)
             row.role = row:CreateTexture(nil, "ARTWORK"); row.role:SetPoint("RIGHT", -4, 0); row.role:SetSize(18, 18)
             row.name = label(row, "")
+            row.online = presenceDot(row, row.name)
             row.external = externalTag(row, row.name)
             row.spec = label(row, "", "GameFontDisableSmall")
-            row.spec:SetPoint("BOTTOMLEFT", 26, 2); row.spec:SetPoint("BOTTOMRIGHT", -28, 2); row.spec:SetHeight(10)
+            row.spec:SetPoint("BOTTOMLEFT", 38, 2); row.spec:SetPoint("BOTTOMRIGHT", -28, 2); row.spec:SetHeight(10)
             row:RegisterForDrag("LeftButton")
             row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
             row:SetScript("OnMouseDown", function(_, button) if button == "LeftButton" then self:ArmDrag(slot) end end)
@@ -1363,6 +1429,7 @@ function UI:Install()
                 local r = self:Record(slot)
                 GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
                 GameTooltip:AddLine(r and r[3] or "Empty position")
+                if r then GameTooltip:AddLine(presenceStyle(self:PlayerOnline(r[3]))) end
                 if r and not C:Resolve(r[3]) then GameTooltip:AddLine("Guest / outside the guild", 0.7, 0.7, 0.7) end
                 local role = r and C:RoleFor(r[3]) or 0
                 GameTooltip:AddLine(r and (className(r[4]) .. " / " .. specName(r[4], r[6]) .. " / " .. (role == 3 and "DPS" or M.roles[role + 1]))
@@ -1371,6 +1438,7 @@ function UI:Install()
                     GameTooltip:AddLine("Drag to move / drop on a player to swap", 1, 1, 1)
                     GameTooltip:AddLine("Double-click to remove from this team", 1, 1, 1)
                 end
+                if r then GameTooltip:AddLine("Right-click for Whisper and player actions", 1, 1, 1) end
                 GameTooltip:Show()
             end)
             row:SetScript("OnLeave", function()
@@ -1428,8 +1496,23 @@ function UI:Install()
         self:RefreshTabs()
     end)
     p:SetScript("OnSizeChanged", function() self:Layout(); self:Candidates() end)
-    p:SetScript("OnShow", function() self:RaisePanel(); self:Refresh(); if C.sync then C.sync:Hello(false) end end)
+    self.presenceEvents = CreateFrame("Frame")
+    self.presenceEvents:SetScript("OnEvent", function(_, event, unit)
+        if not p:IsVisible() then return end
+        if event == "UNIT_CONNECTION" or event == "UNIT_NAME_UPDATE" then
+            if not readable(unit) or type(unit) ~= "string" or
+                (unit ~= "player" and not unit:match("^raid%d+$") and not unit:match("^party%d+$")) then return end
+        end
+        self:RefreshPresence(); self:RefreshPresenceIcons()
+    end)
+    p:SetScript("OnShow", function()
+        for _, event in ipairs({"GROUP_ROSTER_UPDATE", "UNIT_CONNECTION", "UNIT_NAME_UPDATE", "ADDON_RESTRICTION_STATE_CHANGED"}) do
+            self.presenceEvents:RegisterEvent(event)
+        end
+        self:RaisePanel(); self:Refresh(); if C.sync then C.sync:Hello(false) end
+    end)
     p:SetScript("OnHide", function()
+        self.presenceEvents:UnregisterAllEvents(); self.livePresence = nil
         self:CloseArmory()
         self:CloseGuest()
         addon.Grouping:Stop("Auto groups off / tab closed")

@@ -11,9 +11,27 @@ end
 local function restricted()
     return C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
 end
+function R:Whisper(name)
+    if restricted() or not safe(name) then return false end
+    local member = C:Resolve(name)
+    if not member and not C:IsGuestAssigned(name) then return false end
+    local target = member and member.name or C:Canonical(name)
+    if not target or target == "" or not M.CleanText(target, 96) then return false end
+    local sendTell = ChatFrameUtil and ChatFrameUtil.SendTell or ChatFrame_SendTell
+    if type(sendTell) ~= "function" then
+        if addon.UI then addon.UI:Message("Whisper chat is unavailable") end
+        return false
+    end
+    if addon.UI and addon.UI.browser then addon.UI.browser.search:ClearFocus() end
+    -- Open Blizzard's whisper composer. The player types and sends the message.
+    local ok = pcall(sendTell, target)
+    if not ok and addon.UI then addon.UI:Message("Could not open whisper chat") end
+    return ok
+end
 function R:AppendMenu(root, name)
     local member = C:Resolve(name)
     if not member and not C:IsGuestAssigned(name) then return false end
+    root:CreateButton("Whisper", function() self:Whisper(name) end)
     local editable = member and M.CanSetRole(C.me, member.guid) or (not member and C:CanEdit())
     if editable then
         local submenu = root:CreateButton("Raid role")

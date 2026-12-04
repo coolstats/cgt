@@ -271,8 +271,15 @@ local candidate = UI.browser.rows[1]
 local candidateName = candidate.member.name
 local oldSlot = C.db.records[101]
 candidate.scripts.OnClick(candidate, "RightButton")
-check(actionMenu and actionMenu.items[2].title == "Raid role" and UI.browser.search:GetText() == "Raider"
-    and C.db.records[101] == oldSlot, "right-clicking a raid query opens only shared-role actions and retains search")
+local hasRole, hasWhisper = false, false
+if actionMenu then
+    for _, item in ipairs(actionMenu.items) do
+        hasRole = hasRole or item.title == "Raid role"
+        hasWhisper = hasWhisper or item.title == "Whisper"
+    end
+end
+check(hasRole and hasWhisper and UI.browser.search:GetText() == "Raider"
+    and C.db.records[101] == oldSlot, "right-clicking a raid query opens player actions and retains search")
 for _, item in ipairs(actionMenu.items) do
     check(not item.title:find("Promote", 1, true) and not item.title:find("Demote", 1, true),
         "shared-role menu never substitutes guild rank actions")

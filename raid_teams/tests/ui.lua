@@ -98,6 +98,7 @@ function F:Click() if self.enabled ~= false and self.scripts.OnClick then self.s
 function F:SetChecked(value) self.checked = value end
 function F:GetChecked() return self.checked end
 function F:SetTexture(value) self.texture = value; return true end
+function F:SetColorTexture(...) self.color = {...} end
 function F:GetTexture() return self.texture end
 function F:SetMinMaxValues(low, high) self.min, self.max = low, high end
 function F:SetValue(value)
@@ -123,7 +124,7 @@ end
 for _, method in ipairs({"SetAutoFocus", "SetMaxLetters", "SetTextInsets", "SetJustifyH", "SetWordWrap", "SetFont",
     "SetNumeric",
     "EnableMouse", "EnableMouseWheel", "SetBackdrop", "SetBackdropColor",
-    "SetBackdropBorderColor", "SetClampedToScreen", "SetAllPoints", "SetColorTexture", "SetHighlightTexture",
+    "SetBackdropBorderColor", "SetClampedToScreen", "SetAllPoints", "SetHighlightTexture",
     "SetTexCoord", "SetCheckedTexture", "SetFontObject", "SetClipsChildren", "SetValueStep", "SetObeyStepOnDrag",
     "RegisterForClicks"}) do F[method] = function() end end
 function CreateFrame(kind, name, parent, template)
@@ -366,6 +367,12 @@ if arg[2] == "guests" then
     uiLoader.scripts.OnEvent(uiLoader, "ADDON_LOADED", "Blizzard_Communities")
     assert(loadfile("raid_teams/tests/guests.lua"))({cf = cf, C = C, M = M, addon = addon, frames = frames, F = F,
         advance = advance, nativeGuard = nativeGuard, messages = messages})
+    return
+end
+if arg[2] == "presence" then
+    uiLoader.scripts.OnEvent(uiLoader, "ADDON_LOADED", "Blizzard_Communities")
+    assert(loadfile("raid_teams/tests/presence.lua"))({cf = cf, C = C, M = M, addon = addon, frames = frames,
+        nativeGuard = nativeGuard, coreEvents = coreEvents})
     return
 end
 if arg[2] == "armory" then
