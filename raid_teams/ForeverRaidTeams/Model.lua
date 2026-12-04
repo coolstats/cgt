@@ -13,13 +13,13 @@ M.specs = {
     [8] = {"Arcane", "Fire", "Frost"}, [9] = {"Affliction", "Demonology", "Destruction"},
     [11] = {"Balance", "Feral", "Restoration"},
 }
--- Classic talent-tree icons, in the same order as the saved spec indexes above.
+-- Specialization icons, in the same order as the saved spec indexes above.
 M.specIcons = {
     [1] = {"Ability_Warrior_SavageBlow", "Ability_Warrior_InnerRage", "Ability_Warrior_DefensiveStance"},
     [2] = {"Spell_Holy_HolyBolt", "Spell_Holy_DevotionAura", "Spell_Holy_AuraOfLight"},
     [3] = {"Ability_Hunter_BeastTaming", "Ability_Marksmanship", "Ability_Hunter_SwiftStrike"},
     [4] = {"Ability_Rogue_Eviscerate", "Ability_BackStab", "Ability_Stealth"},
-    [5] = {"Spell_Holy_WordFortitude", "Spell_Holy_HolyBolt", "Spell_Shadow_ShadowWordPain"},
+    [5] = {"Spell_Holy_WordFortitude", "Spell_Holy_GuardianSpirit", "Spell_Shadow_ShadowWordPain"},
     [7] = {"Spell_Nature_Lightning", "Spell_Nature_LightningShield", "Spell_Nature_MagicImmunity"},
     [8] = {"Spell_Holy_MagicalSentry", "Spell_Fire_FireBolt02", "Spell_Frost_FrostBolt02"},
     [9] = {"Spell_Shadow_DeathCoil", "Spell_Shadow_Metamorphosis", "Spell_Shadow_RainOfFire"},

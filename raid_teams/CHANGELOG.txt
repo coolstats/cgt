@@ -1,14 +1,17 @@
-Cool Guild Tools 0.9.10
+Cool Guild Tools 0.9.11
 
 Lightweight guild tools for WoW Forever featuring guild search, synced raid
 rosters, shared roles and professions, team invites, and automatic raid group
 organisation.
 
-Changes in 0.9.10
-- Raised the selected player's name by four pixels for more space above the
-  profession and Armory circles.
+Changes in 0.9.11
+- Fixed Holy Priest using the Holy Paladin specialization icon. Holy Priest now
+  uses Guardian Spirit artwork; Holy Paladin retains its existing Holy icon.
+- The corrected shared mapping applies to raid slots, guild roster/search rows,
+  candidate lists and drag previews. Existing saved specs need no changes.
 
 Recent improvements
+- Raised the selected player's name for more space above the detail circles.
 - Centered the selected player's name with larger, heavier outlined text and
   preserved class colors.
 - Renamed the addon Cool Guild Tools and added a neon-blue addon-list title.
