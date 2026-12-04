@@ -59,7 +59,7 @@ check(#ctx.frames == frames, "all players share one reusable copy window")
 assert(C:SaveSlot(1, 1, "Raider", 8, 3, 1))
 assert(C:SaveSlot(1, 3, "Master", 1, 1, 2))
 assert(C:SaveSlot(2, 1, "Officer", 5, 2, 1))
-assert(C:SetProfessions(202, 275, 186, 300, 0, 0, 0, "Raider"))
+assert(C:SetProfessions(186, 300, 202, 275, 0, 0, 0, "Raider"))
 assert(C:SetProfessions(164, 300, 202, 0, 0, 0, 0, "Master"))
 assert(C:SetProfessions(202, 300, 186, 300, 0, 0, 0, "Officer"))
 UI:Edit(1)
@@ -68,6 +68,15 @@ check(#details == 3 and details[3] == UI.inspector.armory
     and details[1].icon:GetTexture() == M.professionByID[202].icon
     and details[2].icon:GetTexture() == M.professionByID[186].icon,
     "selection displays both shared primary professions alongside the single armory button")
+local tooltip, addLine = {}, GameTooltip.AddLine
+GameTooltip.AddLine = function(_, text) tooltip[#tooltip + 1] = text end
+details[1].scripts.OnEnter()
+check(tooltip[1] == "Engineering" and tooltip[2] == "Skill: 275 / 300",
+    "the first sorted circle shows the correct crafting profession skill in its tooltip")
+tooltip = {}; details[2].scripts.OnEnter()
+check(tooltip[1] == "Mining" and tooltip[2] == "Skill: 300 / 300",
+    "the gathering circle retains its own skill after reordering")
+GameTooltip.AddLine = addLine
 check(details[1].icon.mask and details[2].icon.mask and details[3].icon.mask,
     "all three icons use native circular portrait masks")
 check(UI.engineers.count == 2 and UI.engineers.missing == 1

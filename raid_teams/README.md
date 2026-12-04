@@ -1,8 +1,16 @@
-# Cool Guild Tools — 0.9.13
+# Cool Guild Tools — 0.9.14
 
 One addon includes the guild search field, shared role/spec ledger, four raid
 rosters and the Professions tab. The former Guild Lookup runtime is included in
 the same manifest and private namespace. It no longer needs a separate addon.
+
+**0.9.14 gives professions a uniform display order**, regardless of entered slot.
+Crafting professions come before Herbalism, Mining and Skinning; two crafting or
+two gathering professions sort alphabetically. Known professions precede empty
+slots. The directory, guild roster/search icons, selected raid-player circles,
+tooltips and editor all use this order, with skills attached to the correct
+profession. Opening/rendering profiles does not rewrite saved records or send
+new sync messages; the existing nine-number records and protocol are unchanged.
 
 **0.9.13 moves status dots to the far left**, before the class/spec icon, in both
 assigned rows and drag previews. Player-name alignment is retained.
@@ -480,7 +488,7 @@ Or run from the workspace:
 .\raid_teams\Build.ps1
 ```
 
-The build produces `dist/CoolGuildTools-0.9.13.zip` containing only the manifest
+The build produces `dist/CoolGuildTools-0.9.14.zip` containing only the manifest
 and eleven runtime Lua files, plus the project's MIT license. Tests and tools are excluded. There are no bundled
 libraries or external services. Targets Forever Interface 16001 / Lua 5.1.4.
 
@@ -491,6 +499,7 @@ From the workspace root:
 ```powershell
 Get-ChildItem raid_teams/ForeverRaidTeams/*.lua | ForEach-Object { luac5.1 -p $_.FullName }
 lua5.1 raid_teams/tests/network.lua
+lua5.1 raid_teams/tests/profession_order.lua
 lua5.1 raid_teams/tests/ui.lua
 lua5.1 raid_teams/tests/invites.lua
 lua5.1 raid_teams/tests/groups.lua

@@ -108,9 +108,10 @@ function P:Refresh()
             local info = member.classID and C_CreatureInfo.GetClassInfo(member.classID)
             local color = info and RAID_CLASS_COLORS[info.classFile]
             row.cells[1]:SetTextColor(color and color.r or 1, color and color.g or 1, color and color.b or 1)
-            row.cells[2]:SetText(profession(r, 3, editable)); row.cells[3]:SetText(profession(r, 5, editable))
+            local first, second = M.ProfessionOrder(r)
+            row.cells[2]:SetText(profession(r, first, editable)); row.cells[3]:SetText(profession(r, second, editable))
             for col, icon in ipairs(row.icons) do
-                local prof = M.professionByID[r[col * 2 + 1]]
+                local prof = M.professionByID[r[col == 1 and first or second]]
                 icon:SetShown(prof ~= nil); if prof then icon:SetTexture(prof.icon) end
             end
             local days = math.floor(math.max(0, C:WallTime() - r[2]) / 86400)
@@ -142,6 +143,9 @@ function P:Edit(name)
     self.editName, self.editGuid = member.name, member.guid
     self.editorTitle:SetText(member.name .. " / professions (skill 0 = unknown, max 300)")
     self.draft = {unpack(r, 1, 9)}
+    if M.ProfessionOrder(r) == 5 then
+        self.draft[3], self.draft[4], self.draft[5], self.draft[6] = r[5], r[6], r[3], r[4]
+    end
     for i, dropdown in ipairs(self.primary) do
         local id = self.draft[i * 2 + 1]
         dropdown:SetDefaultText(M.professionByID[id] and M.professionByID[id].name or "None")

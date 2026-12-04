@@ -101,7 +101,9 @@ function R:MakeWidget()
         GameTooltip:SetOwner(w.prof, "ANCHOR_RIGHT"); GameTooltip:AddLine(w.name .. " / Professions")
         local any = false
         if r then
-            for i = 3, 5, 2 do
+            local first, second = M.ProfessionOrder(r)
+            for pass = 1, 2 do
+                local i = pass == 1 and first or second
                 local p = M.professionByID[r[i]]
                 if p then
                     any = true
@@ -191,8 +193,9 @@ function R:Fill(row, name, cachedRole, cachedProfession)
         if role > 0 then w.icon:SetAtlas(atlases[role]) end
     end
     local r, any = cachedProfession or C:ProfessionFor(name), false
+    local first, second = M.ProfessionOrder(r)
     for i, icon in ipairs(w.prof.icons) do
-        local id = r and r[i * 2 + 1] or 0
+        local id = r and r[i == 1 and first or second] or 0
         local p = M.professionByID[id]
         if p then
             any = true

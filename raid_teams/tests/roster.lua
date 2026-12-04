@@ -142,6 +142,12 @@ local textureWrites, originalTexture = 0, widget.prof.icons[1].SetTexture
 widget.prof.icons[1].SetTexture = function(self, ...) textureWrites = textureWrites + 1; return originalTexture(self, ...) end
 R:Refresh(); R:Refresh()
 check(textureWrites == 0, "unchanged profession metadata does not reload icon textures")
+assert(M.MergeProfession(C.db, raider.guid, {3, C:WallTime(), 182, 250, 171, 300, 0, 0, 0}))
+local profileDigest = M.ProfessionDigest(C.db)
+C:Changed()
+check(widget.prof.ids[1] == 171 and widget.prof.ids[2] == 182 and textureWrites == 0,
+    "reversing saved input slots keeps native-row icon order stable without reloading textures")
+check(M.ProfessionDigest(C.db) == profileDigest, "native roster decoration never rewrites profession records")
 widget.prof.icons[1].SetTexture = originalTexture
 local nativeProvider = {}; list.ScrollBox.provider = nativeProvider
 check(C:SetRole(raider.name, 2), "officer can save a guild member role")

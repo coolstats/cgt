@@ -620,9 +620,10 @@ function UI:RefreshPlayerDetails(name)
     local r = name and C:ProfessionFor(name)
     local member = name and C:Resolve(name)
     local editable = member and M.CanSetRole(C.me, member.guid)
+    local first, second = M.ProfessionOrder(r)
     for i = 1, 2 do
         local b = f.details[i]
-        local profession = r and M.professionByID[r[i * 2 + 1]]
+        local profession = r and M.professionByID[r[i == 1 and first or second]]
         b.icon:SetShown(profession ~= nil); b.empty:SetShown(profession == nil)
         if profession then b.icon:SetTexture(profession.icon) else b.icon:SetTexture(nil) end
         b.empty:SetTextColor(editable and 0.4 or 0.5, editable and 0.87 or 0.5, editable and 0.53 or 0.5)
@@ -865,10 +866,12 @@ function UI:CreateInspector()
                 GameTooltip:AddLine("Click to copy the official armory link.", 1, 1, 1)
             else
                 local p = C:ProfessionFor(r[3])
-                local profession = p and M.professionByID[p[index * 2 + 1]]
+                local first, second = M.ProfessionOrder(p)
+                local field = index == 1 and first or second
+                local profession = p and M.professionByID[p[field]]
                 GameTooltip:AddLine(profession and profession.name or ("Profession " .. index .. " / not shared"))
                 if profession then
-                    GameTooltip:AddLine(p[index * 2 + 2] > 0 and ("Skill: " .. p[index * 2 + 2] .. " / 300") or "Skill not shared", 1, 1, 1)
+                    GameTooltip:AddLine(p[field + 1] > 0 and ("Skill: " .. p[field + 1] .. " / 300") or "Skill not shared", 1, 1, 1)
                 end
                 local member = C:Resolve(r[3])
                 if member and M.CanSetRole(C.me, member.guid) then

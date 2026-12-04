@@ -96,6 +96,30 @@ check(not C:SetProfessions(164, 300, 0, 0, 0, 0, 0, "Missing-Realm") and M.Profe
 P:Edit(raider.name); P.primary[1]:Choose(202); P.skills[1]:SetText("275"); P:Save()
 check(not P.draft and C:ProfessionFor(raider.name)[3] == 202 and C:ProfessionFor(master.name)[3] == 171,
     "GM can use the profession editor for another player without changing their own profile")
+assert(C:SetProfessions(165, 200, 171, 275, 0, 0, 0, raider.name))
+assert(C:SetProfessions(182, 280, 197, 125, 0, 0, 0, officer.name))
+P:CloseEditor(); P.search:SetText(""); P:Refresh()
+local raiderRow, officerRow
+for _, row in ipairs(P.rows) do
+    if row.member and row.member.guid == raider.guid then raiderRow = row end
+    if row.member and row.member.guid == officer.guid then officerRow = row end
+end
+check(raiderRow.cells[2]:GetText() == "Alchemy 275" and raiderRow.cells[3]:GetText() == "Leatherworking 200"
+    and raiderRow.icons[1]:GetTexture() == M.professionByID[171].icon, "two crafts render alphabetically with their correct skills and icons")
+check(officerRow.cells[2]:GetText() == "Tailoring 125" and officerRow.cells[3]:GetText() == "Herbalism 280",
+    "crafting takes priority over an alphabetically earlier gathering profession")
+local beforeEditor = M.ProfessionDigest(C.db)
+P:Edit(raider.name)
+check(P.draft[3] == 171 and P.draft[4] == 275 and P.draft[5] == 165 and P.draft[6] == 200
+    and P.skills[1]:GetText() == "275" and P.skills[2]:GetText() == "200",
+    "the editor opens in the same display order without detaching skill fields")
+check(M.ProfessionDigest(C.db) == beforeEditor and C:ProfessionFor(raider.name)[3] == 165,
+    "opening a sorted editor does not rewrite or resync the underlying profile")
+P.skills[1]:SetText("276"); P:Save()
+local savedOrder = C:ProfessionFor(raider.name)
+check(savedOrder[3] == 171 and savedOrder[4] == 276 and savedOrder[5] == 165 and savedOrder[6] == 200,
+    "saving a reordered editor applies each skill to the displayed profession")
+P:CloseEditor()
 P:Open(); P:Edit(); P.search:SetText("pending")
 cf:Hide()
 check(not P.active and not P.timer and not P.matches and not P.draft and P.search:GetText() == "",

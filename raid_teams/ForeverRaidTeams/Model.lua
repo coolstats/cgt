@@ -160,7 +160,20 @@ M.professions = {
 }
 M.professionByID = {}
 M.secondaryProfessions = {185, 129, 356}
-for index, p in ipairs(M.professions) do M.professionByID[p[1]] = {name = p[2], icon = "Interface\\Icons\\" .. p[3], primary = index <= 9} end
+for index, p in ipairs(M.professions) do
+    M.professionByID[p[1]] = {name = p[2], icon = "Interface\\Icons\\" .. p[3], primary = index <= 9,
+        gathering = p[1] == 182 or p[1] == 186 or p[1] == 393}
+end
+-- Display crafting before gathering, then alphabetically within each group.
+-- Return source fields so the skill stays with its profession. Never rewrite a
+-- shared record or allocate a reordered table just to render two icons.
+function M.ProfessionOrder(r)
+    local first = r and M.professionByID[r[3]]
+    local second = r and M.professionByID[r[5]]
+    if second and (not first or (first.gathering and not second.gathering)
+        or (first.gathering == second.gathering and second.name < first.name)) then return 5, 3 end
+    return 3, 5
+end
 function M.ValidProfession(guid, r)
     if not M.Guid(guid) or type(r) ~= "table" or not M.Integer(r[1], 1, 2000000000)
         or not M.Integer(r[2], 0, 4102444800) then return false end
@@ -210,7 +223,9 @@ end
 function M.ProfessionText(r)
     if not r then return "" end
     local parts = {}
-    for i = 3, 5, 2 do
+    local first, second = M.ProfessionOrder(r)
+    for pass = 1, 2 do
+        local i = pass == 1 and first or second
         local p = M.professionByID[r[i]]
         if p then parts[#parts + 1] = p.name .. " " .. r[i + 1] end
     end

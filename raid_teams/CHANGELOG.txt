@@ -1,14 +1,19 @@
-Cool Guild Tools 0.9.13
+Cool Guild Tools 0.9.14
 
 Lightweight guild tools for WoW Forever featuring guild search, synced raid
 rosters, shared roles and professions, team invites, and automatic raid group
 organisation.
 
-Changes in 0.9.13
-- Moved the status dot to the far left of assigned rows, before the class/spec
-  icon. Drag previews use the same order: status, class/spec, player name.
+Changes in 0.9.14
+- Standardized profession display order: crafting first, then Herbalism, Mining
+  and Skinning. Pairs in the same category sort alphabetically; empty slots last.
+- Applied the order to the Professions directory, guild roster/search icons,
+  raid-player circles, tooltips and profession editor.
+- Skill levels stay with their profession, including when editing and saving.
+- Rendering existing profiles does not rewrite saved data or send sync updates.
 
 Recent improvements
+- Moved the status dot before the class/spec icon in rows and drag previews.
 - Added right-click Whisper and event-driven online/offline/unknown status.
   Guild roster and live group data are reused; ungrouped guests remain unknown.
   Temporary presence data and event subscriptions are released on close.
