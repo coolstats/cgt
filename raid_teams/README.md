@@ -1,8 +1,16 @@
-# Cool Guild Tools — 0.9.14
+# Cool Guild Tools — 0.9.15
 
 One addon includes the guild search field, shared role/spec ledger, four raid
 rosters and the Professions tab. The former Guild Lookup runtime is included in
 the same manifest and private namespace. It no longer needs a separate addon.
+
+**0.9.15 detects your own professions automatically** on login and after skill
+changes, including skill levels, Cooking, First Aid and Fishing. Two matching
+reads confirm changes before updating the existing shared profile. Unchanged
+data sends no new update; empty or unavailable readings preserve saved data.
+Detection uses profession IDs across client languages, opens no skill windows
+and has no idle polling. Other members report their own skills through the addon;
+manual editing remains available for yourself and, for officers, other members.
 
 **0.9.14 gives professions a uniform display order**, regardless of entered slot.
 Crafting professions come before Herbalism, Mining and Skinning; two crafting or
@@ -180,22 +188,25 @@ decorations. Native.lua is unchanged from the user-verified working version.
 **Migration:** the display name is Cool Guild Tools. The technical folder and
 SavedVariables name remain `ForeverRaidTeams` / `ForeverRaidTeamsDB`, so all
 existing rosters, roles, specs and professions survive. Run Install.ps1 to install
-all twelve runtime files and the MIT license, and move the old `AddOns/GuildLookup` folder to a dated
+all thirteen runtime files and the MIT license, and move the old `AddOns/GuildLookup` folder to a dated
 workspace `.backups/GuildLookup-*` directory. No saved-data files are moved or
 edited. Restart WoW afterwards. For manual installation, keep only the combined
 `ForeverRaidTeams` folder enabled; remove the obsolete GuildLookup addon folder.
 
-The **Professions tab** below Raid Rosters shares compact, manually maintained
-profession profiles with other guild members using this version.
-Open **My professions**, choose up to two different primary professions, enter
+The **Professions tab** below Raid Rosters shares compact profession profiles.
+Your own professions and skills are detected automatically after login and skill
+changes; other members supply automatic reports from their own addon. Empty or
+unreadable results do not erase saved profiles. For manual edits, open
+**My professions**, choose up to two different primary professions, enter
 skill levels (0 = unknown, up to 300), and optionally enter Cooking, First Aid and
 Fishing skills. All ranks may edit their own profile; the guild master and
 officers may edit any current guild member's profile, including offline players.
 
 The directory filters by profession, name/text and online status. Primary skills
 have icons; hovering a row shows all reported skills and its saved timestamp.
-Cached offline reports remain visible with their last update time. These are
-manually maintained records, not verified live skills. This does not train/change in-game professions or
+Cached offline reports remain visible with their last update time. Profiles may
+include manual edits and offline data; they are not live inspections of other
+characters. This does not train/change in-game professions or
 claim to know recipes. No trade-skill windows are inspected automatically.
 
 Profiles are stored per guild, keyed by GUID, in bounded 1000-record tables of
@@ -488,8 +499,8 @@ Or run from the workspace:
 .\raid_teams\Build.ps1
 ```
 
-The build produces `dist/CoolGuildTools-0.9.14.zip` containing only the manifest
-and eleven runtime Lua files, plus the project's MIT license. Tests and tools are excluded. There are no bundled
+The build produces `dist/CoolGuildTools-0.9.15.zip` containing only the manifest
+and twelve runtime Lua files, plus the project's MIT license. Tests and tools are excluded. There are no bundled
 libraries or external services. Targets Forever Interface 16001 / Lua 5.1.4.
 
 ## Validation
@@ -500,6 +511,7 @@ From the workspace root:
 Get-ChildItem raid_teams/ForeverRaidTeams/*.lua | ForEach-Object { luac5.1 -p $_.FullName }
 lua5.1 raid_teams/tests/network.lua
 lua5.1 raid_teams/tests/profession_order.lua
+lua5.1 raid_teams/tests/auto_professions.lua
 lua5.1 raid_teams/tests/ui.lua
 lua5.1 raid_teams/tests/invites.lua
 lua5.1 raid_teams/tests/groups.lua

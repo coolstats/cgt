@@ -1,8 +1,16 @@
-Cool Guild Tools 0.9.14
+Cool Guild Tools 0.9.15
 
 Lightweight guild tools for WoW Forever featuring guild search, synced raid
 rosters, shared roles and professions, team invites, and automatic raid group
 organisation.
+
+Changes in 0.9.15
+- Automatically detect the logged-in character's professions and skill levels
+  after login and skill changes, including Cooking, First Aid and Fishing.
+- Confirm changed readings before updating the existing shared profession ledger.
+  Unchanged data creates no update; empty or failed reads preserve saved profiles.
+- Use locale-independent profession IDs, bounded startup retries and skill events
+  without opening skill windows or polling while idle. Manual edits remain available.
 
 Changes in 0.9.14
 - Standardized profession display order: crafting first, then Herbalism, Mining
@@ -52,8 +60,9 @@ Permissions and usage
 - The Guild Master and first officer rank (guild ranks 0 and 1) can manage teams
   and edit everyone's roles and professions. Other members can edit their own
   role and professions only.
-- Profession profiles are manually maintained. Unknown guest professions do not
-  count as known engineers.
+- Your own professions are detected automatically. Other members provide automatic
+  reports through their own addon; manual edits remain available. Offline profiles
+  are cached reports. Unknown guest professions do not count as known engineers.
 - Shared views and player-report requests require the addon on participating
   clients. Invitation recipients do not need it.
 - Roster catch-up needs an online authorized editor with the current data.
