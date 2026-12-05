@@ -1,8 +1,16 @@
-# Cool Guild Tools — 0.9.15
+# Cool Guild Tools — 0.9.16
 
 One addon includes the guild search field, shared role/spec ledger, four raid
 rosters and the Professions tab. The former Guild Lookup runtime is included in
 the same manifest and private namespace. It no longer needs a separate addon.
+
+**0.9.16 fixes profession detection when indexed APIs are unavailable.** Known
+skill IDs are read directly, independently of profession slot indexes or skill
+list visibility. Unavailable individual skills retain their cached values while
+readable skills update. Clearing your own primary slots to None schedules a fresh
+read; opening the Professions tab also retries. **Detect mine** (or `/cgtprof`)
+runs a confirmed scan and reports the actual detected skills or a failure reason.
+It refreshes an open own editor without changing another player's draft.
 
 **0.9.15 detects your own professions automatically** on login and after skill
 changes, including skill levels, Cooking, First Aid and Fishing. Two matching
@@ -499,7 +507,7 @@ Or run from the workspace:
 .\raid_teams\Build.ps1
 ```
 
-The build produces `dist/CoolGuildTools-0.9.15.zip` containing only the manifest
+The build produces `dist/CoolGuildTools-0.9.16.zip` containing only the manifest
 and twelve runtime Lua files, plus the project's MIT license. Tests and tools are excluded. There are no bundled
 libraries or external services. Targets Forever Interface 16001 / Lua 5.1.4.
 

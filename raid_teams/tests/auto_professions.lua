@@ -98,7 +98,9 @@ report = A.Read()
 check(report[3] == 202 and report[4] == 225 and report[5] == 186 and report[8] == 150,
     "structured Forever skill-line APIs work without opening or expanding a profession window")
 lines[202].rank = secret
-check(A.Read() == nil, "secret skill values are not compared, formatted or published")
+report = A.Read({1, 0, 202, 224, 186, 299, 0, 0, 0})
+check(report[3] == 202 and report[4] == 224 and report[5] == 186 and report[6] == 300,
+    "secret values cannot replace cached skills or block another readable profession")
 lines[202].rank = 225
 C_SkillInfo.GetSkillLineInfoByID = function() error("temporarily unavailable") end
 check(A.Read() == nil, "failed skill APIs cannot clear cached data")
@@ -121,4 +123,48 @@ event("PLAYER_ENTERING_WORLD"); advance(2)
 check(writes == before + 1, "a fresh world entry reads current own skills")
 event("SKILL_LINES_CHANGED"); event("PLAYER_LOGOUT"); advance(10)
 check(not A.timer and not A.candidate and not A.worldReady, "logout releases transient state")
+
+-- Regression: the live client can read Engineering by ID even when indexed
+-- profession APIs or unrelated secondary skills are unavailable.
+local engineering = {isAbandonable = true, stepCost = 0, isCollapsed = false,
+    minLevel = 0, parentSkillLineID = 0, maxRank = 300, rank = 270,
+    skillLineCategoryID = 11, isHeader = false, name = "Engineering", modifier = 0,
+    rankCost = 0, tempPoints = 0, costType = 0, skillID = 202}
+GetProfessions = function() error("indexed API unavailable") end
+GetProfessionInfo = function() error("indexed API unavailable") end
+C_SkillInfo.GetNumSkillLines = function() error("must not need list counts or expanded headers") end
+C_SkillInfo.GetSkillLineInfoByID = function(id)
+    if id == 202 then return engineering end
+    if id == 186 then return {skillID = 186, rank = 300, isHeader = false} end
+    error("unavailable unrelated skill")
+end
+report = A.Read({1, 0, 0, 0, 0, 0, 200, 150, 100})
+check(report[3] == 202 and report[4] == 270 and report[5] == 186 and report[6] == 300,
+    "the real Engineering response is readable without indexed professions or skill counts")
+check(report[7] == 200 and report[8] == 150 and report[9] == 100,
+    "an unavailable secondary lookup retains that cached skill instead of rejecting all primary skills")
+C.db.professions[owner] = {10, 0, 0, 0, 0, 0, 0, 0, 0}
+local completion, success, chat = nil, nil, {}
+DEFAULT_CHAT_FRAME = {AddMessage = function(_, text) chat[#chat + 1] = text end}
+event("PLAYER_ENTERING_WORLD")
+A:Request(function(status, ok) completion, success = status, ok end)
+before = writes
+advance(0.1)
+check(writes == before and not completion, "manual detection still confirms changed data")
+advance(1)
+check(writes == before + 1 and success and C.db.professions[owner][3] == 202
+    and C.db.professions[owner][4] == 270 and C.db.professions[owner][5] == 186,
+    "manual detection repopulates a profile explicitly cleared to None")
+check(#chat == 1 and chat[1]:find("Engineering 270", 1, true) and not A.report and not A.onComplete,
+    "manual detection reports the actual read once and releases its callback")
+A:Request(function(status, ok) completion, success = status, ok end); advance(1)
+check(writes == before + 1 and success and #chat == 2, "retrying unchanged detection reports success without a redundant sync")
+check(M.ProfessionMessage("guild", other, C.db.professions[other]) == otherPacket,
+    "manual detection after a cleared profile still cannot edit another guild member")
+
+before = writes; completion = nil
+C_SkillInfo.GetSkillLineInfoByID = function() error("cold API") end
+A:Request(function(status, ok) completion, success = status, ok end); advance(20)
+check(writes == before and completion and not success and not A.timer and not A.onComplete,
+    "a failed manual scan completes after bounded retries and preserves the existing ledger")
 print(("PASS automatic own professions: %d checks"):format(checks))

@@ -130,4 +130,40 @@ check(C:ProfessionFor(C.me.name)[4] == 300, "close retains the shared saved prof
 local before = #ctx.frames
 for i = 1, 50 do cf:Show(); P:Open(); cf:Hide() end
 check(#ctx.frames == before, "reopening reuses the profession tab and all directory controls")
+-- Exercise real Core + detector + editor together, including the reported
+-- clear-to-None regression. The indexed API deliberately fails as on clients
+-- where only direct skill-line reads are usable.
+GetProfessions = function() error("indexed professions unavailable") end
+GetProfessionInfo = function() error("indexed professions unavailable") end
+C_SkillInfo = {GetSkillLineInfoByID = function(id)
+    if id == 202 then return {skillID = 202, rank = 270, maxRank = 300, isHeader = false} end
+    if id == 186 then return {skillID = 186, rank = 300, maxRank = 300, isHeader = false} end
+end}
+assert(loadfile("raid_teams/ForeverRaidTeams/AutoProfessions.lua"))("ForeverRaidTeams", ctx.addon)
+local A = ctx.addon.AutoProfessions
+A.events.scripts.OnEvent(A.events, "PLAYER_ENTERING_WORLD")
+cf:Show(); P:Open(); ctx.advance(1.5)
+check(not A.timer and C:ProfessionFor(C.me.name)[3] == 202, "startup detection has finished before testing a later clear")
+P:Edit()
+P.primary[1]:Choose(0); P.primary[2]:Choose(0)
+for _, skill in ipairs(P.skills) do skill:SetText("") end
+P:Save()
+check(C:ProfessionFor(C.me.name)[3] == 0, "clearing own profile initially saves the requested None values")
+ctx.advance(1.5)
+check(C:ProfessionFor(C.me.name)[3] == 202 and C:ProfessionFor(C.me.name)[4] == 270
+    and C:ProfessionFor(C.me.name)[5] == 186, "clearing own professions schedules a real detector update without reloading")
+check(P.rows[1].cells[2]:GetText() == "Engineering 270", "the shared directory redraws with detected own skills")
+P:Edit(); P.primary[1]:Choose(0); P.primary[2]:Choose(0)
+P.detectButton:Click(); ctx.advance(1)
+check(P.editGuid == C.me.guid and P.primary[1].defaultText == "Engineering" and P.skills[1]:GetText() == "270",
+    "Detect mine explicitly refreshes an open own editor instead of leaving a stale None draft")
+local raiderBefore = M.ProfessionMessage(C.guild, raider.guid, C.db.professions[raider.guid])
+P:Edit(raider.name); P.skills[1]:SetText("123")
+P.detectButton:Click(); ctx.advance(1)
+check(P.editGuid == raider.guid and P.skills[1]:GetText() == "123"
+    and M.ProfessionMessage(C.guild, raider.guid, C.db.professions[raider.guid]) == raiderBefore,
+    "Detect mine cannot overwrite another person's data or unsaved editor draft")
+P:CloseEditor(); P.detectButton:Click(); cf:Hide(); ctx.advance(1)
+check(not P.active and not P.draft and not P.matches and not A.onComplete,
+    "closing the guild UI during detection cannot reopen it or retain the completion callback")
 print(("PASS professions UI: %d checks"):format(checks))

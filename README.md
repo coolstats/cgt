@@ -31,14 +31,14 @@ Run the identity validator before every release commit, tag or push:
 
 After reviewing and staging the intended files, use the guarded commit script:
 
-    .\tools\commit_coolstats_release.ps1 -Message "Release Cool Guild Tools 0.9.15"
+    .\tools\commit_coolstats_release.ps1 -Message "Release Cool Guild Tools 0.9.16"
 
 The manual publishing sequence uses the guarded push script for main, then the
 guarded annotated tag and tag push:
 
     .\tools\push_coolstats_release.ps1
-    .\tools\tag_coolstats_release.ps1 -TagName v0.9.15
-    .\tools\push_coolstats_release.ps1 -TagName v0.9.15
+    .\tools\tag_coolstats_release.ps1 -TagName v0.9.16
+    .\tools\push_coolstats_release.ps1 -TagName v0.9.16
 
 Network release checks use the repository owner's Windows Git Credential
 Manager credential and verify the live GitHub account before publishing.

@@ -172,6 +172,20 @@ function P:Save()
     local ok, why = C:SetProfessions(p1, p1 == 0 and 0 or s[1], p2, p2 == 0 and 0 or s[2], s[3], s[4], s[5], self.editName)
     if not ok then self.status:SetText(why); return end
     self:CloseEditor(); self.status:SetText("Professions saved / sharing with guild addon users"); self:Refresh()
+    if addon.AutoProfessions and C.me and member.guid == C.me.guid and p1 == 0 and p2 == 0 then
+        addon.AutoProfessions:Queue(0.25, true)
+    end
+end
+function P:DetectMine()
+    local detector, guid = addon.AutoProfessions, C.me and C.me.guid
+    if not detector then self.status:SetText("Restart WoW once to load profession detection"); return end
+    self.status:SetText("Reading your profession skills...")
+    detector:Request(function(status, success)
+        if not self.active then return end
+        if success and guid and self.editGuid == guid and C.me and C.me.guid == guid then self:Edit() end
+        self.status:SetText(success and "Your professions are up to date / shared with guild" or status)
+        self:Refresh()
+    end)
 end
 function P:Close()
     if not self.panel then return end
@@ -218,6 +232,7 @@ function P:Open()
     self.active, self.nativeMode, self.nativeClub = true, frame:GetDisplayMode(), guild
     addon.UI.RaisePanel(self); self.panel:Show(); self:Tabs(); self:Refresh()
     if C.sync then C.sync:Hello(true) end
+    if addon.AutoProfessions then addon.AutoProfessions:Queue(0.25, true) end
 end
 function P:Install()
     if self.panel or not CommunitiesFrame or not CommunitiesFrame.MemberList then return end
@@ -234,6 +249,8 @@ function P:Install()
     fill(p, 0.055, 0.06, 0.07, 1)
     text(p, "Professions", "GameFontNormalLarge"):SetPoint("TOPLEFT", 14, -12)
     self.editButton = button(p, "My professions", 125, function() self:Edit() end); self.editButton:SetPoint("TOPRIGHT", -94, -9)
+    self.detectButton = button(p, "Detect mine", 100, function() self:DetectMine() end)
+    self.detectButton:SetPoint("TOPRIGHT", -230, -9)
     button(p, "Sync", 70, function() if C.sync then C.sync:Hello(true) end end):SetPoint("TOPRIGHT", -14, -9)
     self.search = CreateFrame("EditBox", nil, p, "SearchBoxTemplate")
     self.search:SetSize(215, 22); self.search:SetPoint("TOPLEFT", 14, -43); self.search:SetAutoFocus(false)
