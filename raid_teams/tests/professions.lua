@@ -131,7 +131,8 @@ local before = #ctx.frames
 for i = 1, 50 do cf:Show(); P:Open(); cf:Hide() end
 check(#ctx.frames == before, "reopening reuses the profession tab and all directory controls")
 -- Exercise real Core + detector + editor together, including the reported
--- clear-to-None regression. The indexed API deliberately fails as on clients
+-- startup-only scheduling and explicit detection after clearing to None.
+-- The indexed API deliberately fails as on clients
 -- where only direct skill-line reads are usable.
 GetProfessions = function() error("indexed professions unavailable") end
 GetProfessionInfo = function() error("indexed professions unavailable") end
@@ -144,19 +145,25 @@ local A = ctx.addon.AutoProfessions
 A.events.scripts.OnEvent(A.events, "PLAYER_ENTERING_WORLD")
 cf:Show(); P:Open(); ctx.advance(1.5)
 check(not A.timer and C:ProfessionFor(C.me.name)[3] == 202, "startup detection has finished before testing a later clear")
+local read, scans = A.Read, 0
+A.Read = function(...) scans = scans + 1; return read(...) end
 P:Edit()
 P.primary[1]:Choose(0); P.primary[2]:Choose(0)
 for _, skill in ipairs(P.skills) do skill:SetText("") end
 P:Save()
 check(C:ProfessionFor(C.me.name)[3] == 0, "clearing own profile initially saves the requested None values")
 ctx.advance(1.5)
-check(C:ProfessionFor(C.me.name)[3] == 202 and C:ProfessionFor(C.me.name)[4] == 270
-    and C:ProfessionFor(C.me.name)[5] == 186, "clearing own professions schedules a real detector update without reloading")
-check(P.rows[1].cells[2]:GetText() == "Engineering 270", "the shared directory redraws with detected own skills")
+check(C:ProfessionFor(C.me.name)[3] == 0 and scans == 0 and not A.timer,
+    "clearing own professions no longer schedules automatic detection")
+P:Open(); ctx.advance(1)
+check(C:ProfessionFor(C.me.name)[3] == 0 and scans == 0 and not A.timer,
+    "opening the Professions tab cannot start another scan after startup")
 P:Edit(); P.primary[1]:Choose(0); P.primary[2]:Choose(0)
 P.detectButton:Click(); ctx.advance(1)
 check(P.editGuid == C.me.guid and P.primary[1].defaultText == "Engineering" and P.skills[1]:GetText() == "270",
     "Detect mine explicitly refreshes an open own editor instead of leaving a stale None draft")
+check(P.rows[1].cells[2]:GetText() == "Engineering 270" and scans == 2,
+    "explicit manual detection still confirms changed skills and redraws the shared directory")
 local raiderBefore = M.ProfessionMessage(C.guild, raider.guid, C.db.professions[raider.guid])
 P:Edit(raider.name); P.skills[1]:SetText("123")
 P.detectButton:Click(); ctx.advance(1)

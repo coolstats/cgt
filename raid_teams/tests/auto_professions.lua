@@ -72,24 +72,39 @@ check(writes == 0 and A.candidate ~= nil, "first startup read waits for confirma
 advance(0.6)
 check(writes == 1 and C.db.professions[owner][3] == 171, "stable own professions are populated automatically")
 local initialWrites = writes
-event("PLAYER_ENTERING_WORLD"); advance(2)
-check(writes == initialWrites and not A.timer, "unchanged relog data does not revise or reshare the profile")
+local read, reads = A.Read, 0
+A.Read = function(...) reads = reads + 1; return read(...) end
+local function restart() event("PLAYER_LOGOUT"); event("PLAYER_ENTERING_WORLD") end
+local beforeReads = reads
+for i = 1, 20 do
+    event("SKILL_LINES_CHANGED"); event("GUILD_ROSTER_UPDATE"); event("UNIT_GUILD", "player")
+    event("PLAYER_REGEN_ENABLED"); event("ADDON_RESTRICTION_STATE_CHANGED")
+end
+event("PLAYER_LEAVING_WORLD"); event("PLAYER_ENTERING_WORLD"); advance(20)
+check(reads == beforeReads and writes == initialWrites and not A.timer,
+    "skill changes, roster events, guild changes, combat, restrictions and zoning cannot start another scan")
+check(not A.events.events.SKILL_LINES_CHANGED and not A.events.events.UNIT_GUILD,
+    "completed startup detection has no skill-change or guild-change subscriptions")
+restart(); advance(2)
+check(reads == beforeReads + 1 and writes == initialWrites and not A.timer,
+    "a new login or reload reads once and unchanged data is not revised or reshared")
 local originalSlots = GetProfessions
 GetProfessions = function() return 11, 10, nil, 14, 15 end
-event("SKILL_LINES_CHANGED"); advance(2)
+A:Request(); advance(2)
 check(writes == initialWrites, "API slot order changes do not create false edits")
 GetProfessions = originalSlots
 records[11].rank = 276
+beforeReads = reads
 for i = 1, 20 do event("SKILL_LINES_CHANGED") end
-advance(0.3)
-check(writes == initialWrites, "skill event bursts are coalesced and confirmed")
-advance(0.6)
-check(writes == initialWrites + 1 and C.db.professions[owner][4] == 276, "actual skill changes update the existing own profile")
+advance(2)
+check(writes == initialWrites and reads == beforeReads, "gaining a skill point causes no automatic read during the session")
+restart(); advance(1.2)
+check(writes == initialWrites + 1 and C.db.professions[owner][4] == 276, "the next login or reload picks up skill changes")
 C.db.professions[other] = {1, 0, 164, 300, 186, 300, 0, 0, 0}
 local otherPacket = M.ProfessionMessage("guild", other, C.db.professions[other])
 local before = writes
 slots, records, lines = {}, {}, {}
-event("SKILL_LINES_CHANGED"); advance(20)
+restart(); advance(20)
 check(writes == before and not A.timer and C.db.professions[owner][3] == 171, "empty startup/API reads exhaust bounded retries without erasing saved data")
 check(M.ProfessionMessage("guild", other, C.db.professions[other]) == otherPacket, "another guild member's profile is never touched")
 GetProfessions, GetProfessionInfo = nil, nil
@@ -105,22 +120,25 @@ lines[202].rank = 225
 C_SkillInfo.GetSkillLineInfoByID = function() error("temporarily unavailable") end
 check(A.Read() == nil, "failed skill APIs cannot clear cached data")
 C_SkillInfo.GetSkillLineInfoByID = function(id) return lines[id] end
-reset(); C.me = nil; event("SKILL_LINES_CHANGED"); advance(1)
+reset(); C.me = nil; restart(); advance(1)
 check(A.awaitGuild and not A.timer and writes == before, "scanning waits for the own guild identity without polling")
 C.me = {guid = owner}; event("GUILD_ROSTER_UPDATE"); advance(2)
 check(writes == before + 1 and not A.awaitGuild, "guild identity readiness completes automatic initialization")
 before = writes
 blocked = true; lines[202].rank = 226
-event("SKILL_LINES_CHANGED"); advance(2)
+restart(); advance(2)
 check(writes == before and not A.timer, "combat defers background updates without a polling loop")
 blocked = false; event("PLAYER_REGEN_ENABLED"); advance(2)
 check(writes == before + 1, "deferred detection resumes after combat")
+beforeReads = reads
+event("PLAYER_REGEN_ENABLED"); event("ADDON_RESTRICTION_STATE_CHANGED"); advance(2)
+check(reads == beforeReads and not A.pending, "finishing combat again cannot rerun completed detection")
 before = writes
-lines[202].rank = 227; event("SKILL_LINES_CHANGED"); advance(0.3)
+lines[202].rank = 227; A:Request(); advance(0.3)
 event("PLAYER_LEAVING_WORLD"); advance(10)
 check(writes == before and not A.timer and not A.candidate, "leaving the world cancels a pending confirmation")
 event("PLAYER_ENTERING_WORLD"); advance(2)
-check(writes == before + 1, "a fresh world entry reads current own skills")
+check(writes == before + 1, "world entry can finish an already requested manual scan")
 event("SKILL_LINES_CHANGED"); event("PLAYER_LOGOUT"); advance(10)
 check(not A.timer and not A.candidate and not A.worldReady, "logout releases transient state")
 

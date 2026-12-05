@@ -2,7 +2,7 @@
 ## Title: |cff00ccffCool Guild Tools|r
 ## Notes: Guild search, raid rosters, shared roles and professions in one addon.
 ## Author: coolstats
-## Version: 0.9.16
+## Version: 0.9.17
 ## SavedVariables: ForeverRaidTeamsDB
 
 Model.lua

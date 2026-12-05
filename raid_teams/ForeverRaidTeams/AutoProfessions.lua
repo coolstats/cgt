@@ -101,6 +101,7 @@ function A:Cancel()
     self.candidate, self.candidateKey = nil, nil
 end
 function A:Finish(status, success)
+    self.pending, self.awaitGuild = false, false
     self.status = status
     if self.report then
         self.report = nil
@@ -113,28 +114,32 @@ end
 function A:Request(callback)
     self.onComplete, self.report = callback, true
     if not self.worldReady then self:Finish("Detector not started; restart WoW once", false); return end
+    self.pending = true
     self:Queue(0.05, true)
 end
 function A:Queue(delay, reset)
-    if not self.worldReady then return end
+    if not self.worldReady or not self.pending then return end
     if reset then self:Cancel(); self.retries = 0 end
     if self.timer then return end
     self.timer = C_Timer.NewTimer(delay, function() self.timer = nil; self:Scan() end)
 end
 function A:Scan()
-    if not self.worldReady then return end
+    if not self.worldReady or not self.pending then return end
     if not C.db or not C.me or not C.guild then
         self.awaitGuild = true; self.candidate = nil
-        self:Finish("Waiting for your guild roster; try again shortly", false); return
+        self:Finish("Waiting for your guild roster; try again shortly", false)
+        self.pending, self.awaitGuild = true, true; return
     end
     local ok, guid = pcall(UnitGUID, "player")
     if not ok or not safe(guid) or not M.Guid(guid) or guid ~= C.me.guid then
-        self.awaitGuild = true; self:Finish("Waiting for your current character's guild identity", false); return
+        self:Finish("Waiting for your current character's guild identity", false)
+        self.pending, self.awaitGuild = true, true; return
     end
     self.awaitGuild = false
     if (InCombatLockdown and InCombatLockdown()) or
         (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) then
-        self:Cancel(); self:Finish("Detection paused during combat or chat restrictions", false); return
+        self:Cancel(); self:Finish("Detection paused during combat or chat restrictions", false)
+        self.pending = true; return
     end
     local snapshot, why = self.Read(C.db.professions[guid])
     if not snapshot then
@@ -162,19 +167,26 @@ end
 local events = CreateFrame("Frame")
 A.events = events
 for _, event in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_LOGOUT",
-    "SKILL_LINES_CHANGED", "GUILD_ROSTER_UPDATE", "UNIT_GUILD", "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED"}) do
+    "GUILD_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED"}) do
     pcall(events.RegisterEvent, events, event)
 end
-events:SetScript("OnEvent", function(_, event, unit)
+events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LEAVING_WORLD" or event == "PLAYER_LOGOUT" then
         A.worldReady = false; A:Cancel(); A.onComplete, A.report = nil, nil
+        if event == "PLAYER_LOGOUT" then A.started, A.pending, A.awaitGuild = false, false, false end
     elseif event == "PLAYER_ENTERING_WORLD" then
-        A.worldReady = true; A.awaitGuild = true; A:Queue(0.5, true)
+        A.worldReady = true
+        if not A.started then
+            A.started, A.pending, A.awaitGuild = true, true, true
+            A:Queue(0.5, true)
+        elseif A.pending then A:Queue(0.25, true) end
     elseif event == "GUILD_ROSTER_UPDATE" then
-        if A.awaitGuild then A:Queue(0.25, true) end
-    elseif event == "UNIT_GUILD" then
-        if unit == "player" then A.awaitGuild = true; A:Queue(0.25, true) end
-    else A:Queue(0.25, true) end
+        if A.pending and A.awaitGuild then A:Queue(0.25, true) end
+    elseif event == "PLAYER_REGEN_ENABLED" or event == "ADDON_RESTRICTION_STATE_CHANGED" then
+        -- Only finish an already requested startup/manual scan. These events
+        -- cannot start a fresh read after detection has completed.
+        if A.pending then A:Queue(0.25, true) end
+    end
 end)
 if SlashCmdList then
     SLASH_CGTPROFESSIONS1 = "/cgtprof"

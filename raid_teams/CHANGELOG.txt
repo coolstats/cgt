@@ -1,8 +1,16 @@
-Cool Guild Tools 0.9.16
+Cool Guild Tools 0.9.17
 
 Lightweight guild tools for WoW Forever featuring guild search, synced raid
 rosters, shared roles and professions, team invites, and automatic raid group
 organisation.
+
+Changes in 0.9.17
+- Automatically check professions only on login or /reload. Skill changes,
+  zoning, opening Professions, clearing profiles and ordinary combat/restriction
+  events no longer start a scan.
+- Keep bounded startup retries and deferred completion when guild data is not
+  ready or combat prevents the initial read.
+- Retain Detect mine and /cgtprof for an explicit refresh during the session.
 
 Changes in 0.9.16
 - Read professions directly by known skill IDs, without depending on indexed

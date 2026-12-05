@@ -1,8 +1,14 @@
-# Cool Guild Tools — 0.9.16
+# Cool Guild Tools — 0.9.17
 
 One addon includes the guild search field, shared role/spec ledger, four raid
 rosters and the Professions tab. The former Guild Lookup runtime is included in
 the same manifest and private namespace. It no longer needs a separate addon.
+
+**0.9.17 limits automatic profession detection to login or `/reload`.** Skill
+changes, zoning, tab opens, profile clearing and ordinary combat/restriction
+events do not start another scan. Startup still waits for guild data and may
+finish a deferred read after combat. **Detect mine** and `/cgtprof` remain
+available for an explicit refresh during the session.
 
 **0.9.16 fixes profession detection when indexed APIs are unavailable.** Known
 skill IDs are read directly, independently of profession slot indexes or skill
@@ -202,8 +208,9 @@ edited. Restart WoW afterwards. For manual installation, keep only the combined
 `ForeverRaidTeams` folder enabled; remove the obsolete GuildLookup addon folder.
 
 The **Professions tab** below Raid Rosters shares compact profession profiles.
-Your own professions and skills are detected automatically after login and skill
-changes; other members supply automatic reports from their own addon. Empty or
+Your own professions and skills are detected automatically after login or
+`/reload`; use **Detect mine** for an explicit refresh during the session.
+Other members supply automatic reports from their own addon. Empty or
 unreadable results do not erase saved profiles. For manual edits, open
 **My professions**, choose up to two different primary professions, enter
 skill levels (0 = unknown, up to 300), and optionally enter Cooking, First Aid and
@@ -507,7 +514,7 @@ Or run from the workspace:
 .\raid_teams\Build.ps1
 ```
 
-The build produces `dist/CoolGuildTools-0.9.16.zip` containing only the manifest
+The build produces `dist/CoolGuildTools-0.9.17.zip` containing only the manifest
 and twelve runtime Lua files, plus the project's MIT license. Tests and tools are excluded. There are no bundled
 libraries or external services. Targets Forever Interface 16001 / Lua 5.1.4.
 

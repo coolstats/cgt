@@ -172,9 +172,6 @@ function P:Save()
     local ok, why = C:SetProfessions(p1, p1 == 0 and 0 or s[1], p2, p2 == 0 and 0 or s[2], s[3], s[4], s[5], self.editName)
     if not ok then self.status:SetText(why); return end
     self:CloseEditor(); self.status:SetText("Professions saved / sharing with guild addon users"); self:Refresh()
-    if addon.AutoProfessions and C.me and member.guid == C.me.guid and p1 == 0 and p2 == 0 then
-        addon.AutoProfessions:Queue(0.25, true)
-    end
 end
 function P:DetectMine()
     local detector, guid = addon.AutoProfessions, C.me and C.me.guid
@@ -232,7 +229,6 @@ function P:Open()
     self.active, self.nativeMode, self.nativeClub = true, frame:GetDisplayMode(), guild
     addon.UI.RaisePanel(self); self.panel:Show(); self:Tabs(); self:Refresh()
     if C.sync then C.sync:Hello(true) end
-    if addon.AutoProfessions then addon.AutoProfessions:Queue(0.25, true) end
 end
 function P:Install()
     if self.panel or not CommunitiesFrame or not CommunitiesFrame.MemberList then return end
