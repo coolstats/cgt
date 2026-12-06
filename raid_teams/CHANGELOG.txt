@@ -1,8 +1,12 @@
-Cool Guild Tools 0.9.17
+Cool Guild Tools 0.9.18
 
 Lightweight guild tools for WoW Forever featuring guild search, synced raid
 rosters, shared roles and professions, team invites, and automatic raid group
 organisation.
+
+Changes in 0.9.18
+- Refreshed the package version and ZIP filename for a CurseForge resubmission.
+  Addon behavior remains the same as 0.9.17.
 
 Changes in 0.9.17
 - Automatically check professions only on login or /reload. Skill changes,

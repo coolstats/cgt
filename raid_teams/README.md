@@ -1,8 +1,11 @@
-# Cool Guild Tools — 0.9.17
+# Cool Guild Tools — 0.9.18
 
 One addon includes the guild search field, shared role/spec ledger, four raid
 rosters and the Professions tab. The former Guild Lookup runtime is included in
 the same manifest and private namespace. It no longer needs a separate addon.
+
+**0.9.18 refreshes the package version and ZIP filename for CurseForge
+resubmission.** Addon behavior remains the same as 0.9.17.
 
 **0.9.17 limits automatic profession detection to login or `/reload`.** Skill
 changes, zoning, tab opens, profile clearing and ordinary combat/restriction
@@ -514,7 +517,7 @@ Or run from the workspace:
 .\raid_teams\Build.ps1
 ```
 
-The build produces `dist/CoolGuildTools-0.9.17.zip` containing only the manifest
+The build produces `dist/CoolGuildTools-0.9.18.zip` containing only the manifest
 and twelve runtime Lua files, plus the project's MIT license. Tests and tools are excluded. There are no bundled
 libraries or external services. Targets Forever Interface 16001 / Lua 5.1.4.
 

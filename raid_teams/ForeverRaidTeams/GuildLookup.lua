@@ -12,7 +12,7 @@ local function ClickInset() return ForeverRaidRosterAPI and (ForeverRaidRosterAP
 if SlashCmdList then
     SLASH_GUILDLOOKUP1 = "/guildlookup"
     SlashCmdList.GUILDLOOKUP = function()
-        DEFAULT_CHAT_FRAME:AddMessage("Cool Guild Tools 0.9.17: " .. Native.status .. "; " .. Native.panel
+        DEFAULT_CHAT_FRAME:AddMessage("Cool Guild Tools 0.9.18: " .. Native.status .. "; " .. Native.panel
             .. "; secure clicks " .. Native.clicks .. "; addon clicks " .. Native.attempts)
     end
 end
