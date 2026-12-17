@@ -29,7 +29,6 @@ local function peer(index)
     function c:Changed() self.changes = self.changes + 1 end
     function c:WallTime() return math.floor(1800000000 + clock) end
     function c:OwnProfile() return {self.me.classID, 2, 2} end
-    function c:OwnOnyxiaStatus() return self.onyxiaStatus or 2 end
     function c:StoreProfile(name, p) self.db.profiles[name] = p end
     c.sync = Sync.New(c, function(prefix, text, channel)
         check(#text <= 255 and channel == "GUILD", "bounded hidden guild packets")
@@ -205,7 +204,7 @@ for _, c in ipairs(peers) do c.sync:Stop() end
 peers, tasks, packets = {}, {}, {}
 master, viewer = peer(1), peer(3)
 for team = 1, 4 do
-    M.Edit(master.db, master.me.guid, team * 100, "Raid " .. team)
+    M.Edit(master.db, master.me.guid, team * 100, "Raid " .. team, team == 1 and 14 or nil)
     for slot = 1, 20 do M.Edit(master.db, master.me.guid, team * 100 + slot, "Player" .. slot .. "-Realm", 8, 4, 3) end
 end
 master.sync:Snapshot()
@@ -216,6 +215,24 @@ check(master.sync.queue[1].key == "r420", "live edit jumps ahead of snapshot bac
 advance(30)
 check(same(master, viewer) and viewer.db.records[420][3] == "Updated-Realm", "full snapshot converges including urgent replacement")
 check(M.Count(viewer.db, 4) == 20 and #master.sync.queue == 0, "all 80 positions synchronize")
+do
+    check(M.TeamColor(viewer.db, 1).id == 14 and M.TeamColor(viewer.db, 2).id == 2,
+        "color metadata and legacy uncolored names coexist in the normal snapshot")
+    edit(master, 100, "Raid 1", 6); advance(1)
+    check(same(master, viewer) and M.TeamColor(viewer.db, 1).id == 6 and M.TeamName(viewer.db, 1) == "Raid 1",
+        "a color-only edit reaches viewers through the roster packet")
+    local saved = M.Load(viewer.db)
+    check(M.TeamColor(saved, 1).id == 6 and M.Digest(saved) == M.Digest(viewer.db),
+        "reloading preserves color and roster digest")
+    local header = master.db.records[100]
+    for _, value in ipairs({-1, 17, 1.25, "unknown"}) do
+        master.sync:Receive(M.PREFIX, M.RecordMessage(master.guild, 100, {999, roster[2].guid, "Bad", value}),
+            "GUILD", roster[2].name)
+    end
+    master.sync:Receive(M.PREFIX, M.RecordMessage(master.guild, 100, {999, roster[3].guid, "Raid 1", 12}),
+        "GUILD", viewer.me.name)
+    check(master.db.records[100] == header and same(master, viewer), "invalid palette data and forged viewer edits are ignored")
+end
 local legacy = {50, roster[1].guid, "Legacy-Realm", 8, 4, 1}
 local migrated = M.Load({records = {[121] = legacy, [101] = stale}})
 check(migrated.records[121] and M.Count(migrated, 1) == 1, "old overflow retained locally and excluded from team count")
@@ -257,10 +274,11 @@ reader.sync:Hello(true); advance(22)
 check(reader.db.roles[target] and reader.db.roles[target][3] == 3, "online non-officer can supply their own role without an editor")
 local loadedRoles = M.Load({roles = {[target] = own, bad = {9, "bad", 9}}})
 check(loadedRoles.roles[target] and not loadedRoles.roles.bad, "saved role ledger is validated")
-check(M.TeamTag(M.New(), 1) == "T1", "default team abbreviation")
-for i, name in ipairs({"Team hoof", "Team Jump", "Team C", "Whitepill"}) do
-    M.Edit(loadedRoles, roster[1].guid, i * 100, name)
-    check(M.TeamTag(loadedRoles, i) == ({"TH", "TJ", "TC", "TW"})[i], "team abbreviations use first character after Team")
+check(M.TeamTag(M.New(), 1) == "1", "default team uses its number")
+for _, pair in ipairs({{"Team Jump", "J"}, {"Team Boys - Amon", "B"}, {"Team America", "A"},
+    {"Team Zebedy", "Z"}, {"Zebedy", "Z"}, {"  tEam   jump ", "J"}, {"Teamwork", "T"}, {"Team Élan", "É"}}) do
+    M.Edit(loadedRoles, roster[1].guid, 100, pair[1])
+    check(M.TeamTag(loadedRoles, 1) == pair[2], "team initial for " .. pair[1])
 end
 
 -- Stream a maximum-size role ledger without filling the bounded send queue.
@@ -355,28 +373,7 @@ M.MergeProfession(left, viewer.me.guid, a); M.MergeProfession(left, viewer.me.gu
 M.MergeProfession(right, viewer.me.guid, b); M.MergeProfession(right, viewer.me.guid, a)
 check(M.ProfessionDigest(left) == M.ProfessionDigest(right), "equal-time concurrent profession edits converge in either arrival order")
 viewer.online = true
-master.onyxiaStatus = 1
-local status, calls
-calls = 0
-viewer.sync:RequestOnyxia(master.me.name, function(value) status = value; calls = calls + 1 end)
-local nonce = viewer.sync.onyxiaRequest.nonce
-viewer.sync:Receive(M.PREFIX, table.concat({"Y", viewer.guild, master.me.name, nonce, 0}, "|"), "GUILD", roster[2].name)
-viewer.sync:Receive(M.PREFIX, table.concat({"Y", viewer.guild, master.me.name, "stale", 0}, "|"), "GUILD", master.me.name)
-check(status == nil, "Onyxia response must come from the requested character with the matching nonce")
-advance(3)
-check(status == 1 and calls == 1 and not viewer.sync.onyxiaRequest, "online owner reports their carried amulet once and clears pending state")
-master.onyxiaStatus = 0; status = nil
-viewer.sync:RequestOnyxia(master.me.name, function(value) status = value end); advance(3)
-check(status == 0, "negative report means not carried, not a guessed quest-completion result")
-master.online = false; status = nil
-viewer.sync:RequestOnyxia(master.me.name, function(value) status = value end); advance(9)
-check(status == 2 and not viewer.sync.onyxiaRequest, "no addon response times out to unknown and releases its timer")
-viewer.onyxiaStatus = 1; status = nil
-viewer.sync:RequestOnyxia(viewer.me.name, function(value) status = value end)
-check(status == 1 and not viewer.sync.onyxiaRequest, "self readiness requires no round trip")
-viewer.sync:RequestOnyxia(master.me.name, function() error("late callback after Stop") end)
-viewer.sync:Stop(); advance(10)
-check(not viewer.sync.onyxiaRequest, "logout/guild changes cancel pending readiness checks")
+check(not viewer.sync.RequestOnyxia, "retired guild readiness requests are unavailable")
 
 -- Maximum-size profession snapshots stream through the same bounded queue.
 for _, c in ipairs(peers) do c.sync:Stop() end
@@ -403,4 +400,376 @@ master.sync:Receive(M.PREFIX, M.RecordMessage(master.guild, 101, {99999, viewer.
 check(viewer.db.records[101] == protectedGuest and master.db.records[101][3] == guest[3], "guest support does not grant ordinary members roster-write permission")
 master.sync:Stop()
 check(not master.sync.profSnapshot and not master.sync.profReplyTimer, "stop releases profession snapshot work")
+-- Cooldown reports are owner-authenticated; trusted officers may relay cached
+-- reports so an offline crafter remains discoverable by a newly joining client.
+for _, c in ipairs(peers) do c.sync:Stop() end
+peers, tasks, packets = {}, {}, {}
+master, officer, viewer = peer(1), peer(2), peer(3)
+master.me.rank, officer.me.rank, viewer.me.rank = 0, 1, 4
+local cd = {1, viewer:WallTime(), viewer:WallTime() + 7200, 0, -2}
+check(M.MergeCooldown(viewer.db, viewer.me.guid, cd), "a valid compact cooldown report is accepted")
+viewer.sync:ShareCooldowns(); advance(3)
+check(master.db.cooldowns[viewer.me.guid][3] == cd[3] and officer.db.cooldowns[viewer.me.guid][4] == 0,
+    "an ordinary member's own cooldowns reach other clients")
+local forgedCD = {1000, viewer:WallTime(), 0, 0, 0}
+master.sync:Receive(M.PREFIX, M.CooldownMessage(master.guild, master.me.guid, forgedCD), "GUILD", viewer.me.name)
+check(master.db.cooldowns[master.me.guid] == nil, "ordinary members cannot forge somebody else's cooldowns")
+local originalCD = master.db.cooldowns[viewer.me.guid]
+master.sync:Receive(M.PREFIX, M.CooldownMessage("other", viewer.me.guid, forgedCD), "GUILD", viewer.me.name)
+master.sync:Receive(M.PREFIX, M.CooldownMessage(master.guild, viewer.me.guid, forgedCD), "WHISPER", viewer.me.name)
+master.sync:Receive(M.PREFIX, M.CooldownMessage(master.guild, viewer.me.guid, forgedCD), "GUILD", "Unknown-Realm")
+check(master.db.cooldowns[viewer.me.guid] == originalCD, "cooldown packets reject wrong guilds, channels and outsiders")
+check(not M.MergeCooldown(master.db, viewer.me.guid, {999, viewer:WallTime() + 301, 0, 0, 0}, viewer:WallTime()),
+    "a future timestamp cannot poison the ledger")
+check(not M.ValidCooldown(viewer.me.guid, {1, viewer:WallTime(), -3, 0, 0})
+    and not M.ValidCooldown(viewer.me.guid, {1, viewer:WallTime(), viewer:WallTime() + 2678401, 0, 0}),
+    "cooldown states and maximum expiry horizons are bounded")
+local loadedCooldowns = M.Load(master.db)
+check(loadedCooldowns.cooldowns[viewer.me.guid][3] == cd[3]
+    and loadedCooldowns.cooldowns[viewer.me.guid] ~= originalCD, "saved cooldowns reload as validated independent records")
+viewer.online = false
+advance(11)
+local cdNewcomer = peer(4)
+cdNewcomer.sync:Hello(true); advance(8)
+check(cdNewcomer.db.cooldowns[viewer.me.guid][3] == cd[3], "an officer cache supplies offline cooldowns to a new client")
+viewer.online = true
+local newerCD = {2, viewer:WallTime(), 0, -1, -2}
+assert(M.MergeCooldown(viewer.db, viewer.me.guid, newerCD))
+viewer.dropNext = true; viewer.sync:ShareCooldowns(); advance(2)
+check(master.db.cooldowns[viewer.me.guid][3] == cd[3], "a dropped cooldown announcement leaves the prior cached report")
+advance(11); master.sync:Hello(true); advance(8)
+check(master.db.cooldowns[viewer.me.guid][3] == 0 and master.db.cooldowns[viewer.me.guid][4] == -1,
+    "digest discovery repairs a lost report and preserves Unknown separately from Ready")
+local nowCD = viewer:WallTime()
+check(M.CooldownState(newerCD, 1, nowCD, true) == "ready", "a fresh online report can be Ready")
+check(M.CooldownState(newerCD, 1, nowCD, false) == "estimated"
+    and M.CooldownState(newerCD, 1, nowCD + 7201, true) == "estimated",
+    "offline or stale ready reports are only estimates")
+check(M.CooldownState(newerCD, 2, nowCD, true) == "unknown"
+    and M.CooldownState(newerCD, 3, nowCD, true) == "unavailable", "Unknown and unlearned services never appear Ready")
+for i = 1, 999 do
+    local member = {guid = ("Player-1-%08d"):format(10000 + i), name = "Crafter" .. i .. "-Realm", rank = 4}
+    for _, c in ipairs(peers) do c.members[member.name] = member end
+    assert(M.MergeCooldown(master.db, member.guid, {1, master:WallTime(), 0, -2, -1}))
+end
+check(not M.MergeCooldown(master.db, "Player-1-99999999", {1, master:WallTime(), 0, 0, 0}), "cooldown storage is bounded to 1000 players")
+master.sync:CooldownSnapshot()
+check(#master.sync.queue < 16, "cooldown catch-up streams through the bounded queue")
+advance(170)
+check(M.CooldownDigest(master.db) == M.CooldownDigest(viewer.db)
+    and not master.sync.cooldownSnapshot and #master.sync.queue == 0, "1000 cooldown reports converge without burst sending")
+master.sync:ScheduleCooldowns(); master.sync:Stop()
+check(not master.sync.cooldownSnapshot and not master.sync.cooldownReplyTimer, "stopping sync releases cooldown snapshots and timers")
+-- Independent schedule records retain the old roster digest/protocol while
+-- converging officer edits and clear tombstones through automatic discovery.
+for _, c in ipairs(peers) do c.sync:Stop() end
+peers, tasks, packets = {}, {}, {}
+master, officer, viewer = peer(1), peer(2), peer(3)
+master.me.rank, officer.me.rank, viewer.me.rank = 0, 1, 4
+local beforeScheduleDigest = M.Digest(master.db)
+local schedule1 = {1, master.me.guid, 5, 1230}
+check(M.MergeSchedule(master.db, 1, schedule1), "a valid officer schedule is stored independently")
+master.sync:ScheduleRecord(1, schedule1); advance(3)
+check(viewer.db.schedules[1][3] == 5 and M.ScheduleText(viewer.db, 1) == "Mon/Wed 20:30 CET", "days and CET time reach viewing clients")
+check(M.Digest(master.db) == beforeScheduleDigest, "schedule records do not change the legacy roster digest")
+local initialSchedule = viewer.db.schedules[1]
+viewer.sync:Receive(M.PREFIX, M.ScheduleMessage(viewer.guild, 1, {999, viewer.me.guid, 127, 0}), "GUILD", viewer.me.name)
+master.sync:Receive(M.PREFIX, M.ScheduleMessage(master.guild, 1, {999, viewer.me.guid, 127, 0}), "GUILD", viewer.me.name)
+check(viewer.db.schedules[1] == initialSchedule and master.db.schedules[1][3] == 5, "ordinary members cannot edit a schedule")
+check(not M.ValidSchedule(5, schedule1) and not M.ValidSchedule(1, {2, master.me.guid, 128, 0})
+    and not M.ValidSchedule(1, {2, master.me.guid, 0, 1200}) and not M.ValidSchedule(1, {2, master.me.guid, 1, 1440}),
+    "schedule bounds reject unknown teams, invalid day masks and invalid times")
+local reloadedSchedules = M.Load(master.db)
+check(reloadedSchedules.schedules[1] ~= master.db.schedules[1] and reloadedSchedules.clock == 1, "schedule data survives validated saved-variable reloads")
+viewer.online = false
+local concurrent = {2, officer.me.guid, 2, 1140}
+assert(M.MergeSchedule(officer.db, 1, concurrent)); officer.sync:ScheduleRecord(1, concurrent); advance(3)
+check(master.db.schedules[1][4] == 1140, "an authorized second officer's newer schedule wins")
+viewer.online = true; advance(11); viewer.sync:Hello(true); advance(8)
+check(M.ScheduleDigest(viewer.db) == M.ScheduleDigest(master.db), "automatic discovery catches up an offline viewer without a Sync button")
+local clear = {3, master.me.guid, 0, 0}
+assert(M.MergeSchedule(master.db, 1, clear)); master.sync:ScheduleRecord(1, clear); advance(3)
+check(viewer.db.schedules[1][3] == 0 and not M.MergeSchedule(viewer.db, 1, concurrent), "cleared raid times cannot reappear from stale caches")
+check(M.ScheduleText(viewer.db, 1) == "Raid time not set", "cleared schedules have a readable empty state")
+local equalA, equalB = {4, master.me.guid, 1, 0}, {4, officer.me.guid, 127, 1439}
+assert(M.MergeSchedule(master.db, 2, equalA)); assert(M.MergeSchedule(officer.db, 2, equalB))
+master.sync:ScheduleRecord(2, equalA); officer.sync:ScheduleRecord(2, equalB); advance(4)
+check(M.ScheduleDigest(master.db) == M.ScheduleDigest(viewer.db) and M.ScheduleDigest(master.db) == M.ScheduleDigest(officer.db)
+    and M.ScheduleText(master.db, 2) == "Daily 23:59 CET", "equal-revision concurrent edits converge deterministically")
+local schedulesBefore = viewer.db.schedules[2]
+viewer.sync:Receive(M.PREFIX, M.ScheduleMessage("wrong", 2, {999, master.me.guid, 1, 1}), "GUILD", master.me.name)
+viewer.sync:Receive(M.PREFIX, M.ScheduleMessage(viewer.guild, 2, {999, master.me.guid, 1, 1}), "WHISPER", master.me.name)
+check(viewer.db.schedules[2] == schedulesBefore, "schedule updates authenticate both guild and channel")
+master.sync:ScheduleSchedules(); master.sync:Stop()
+check(not master.sync.scheduleReplyTimer, "stopping sync cancels delayed schedule replies")
+-- One versioned leader register per team makes concurrent officer decisions
+-- converge to exactly one name without touching native group leadership.
+for _, c in ipairs(peers) do c.sync:Stop() end
+peers, tasks, packets = {}, {}, {}
+master, officer, viewer = peer(1), peer(2), peer(3)
+master.me.rank, officer.me.rank, viewer.me.rank = 0, 1, 4
+local oldRosterDigest = M.Digest(master.db)
+local firstLeader = {1, master.me.guid, "Master-Realm"}
+assert(M.MergeTeamLeader(master.db, 1, firstLeader)); master.sync:TeamLeaderRecord(1, firstLeader); advance(3)
+check(viewer.db.teamLeaders[1][3] == "Master-Realm" and M.Digest(master.db) == oldRosterDigest,
+    "an officer's leader assignment reaches viewers without changing the old roster digest")
+local protectedLeader = master.db.teamLeaders[1]
+master.sync:Receive(M.PREFIX, M.TeamLeaderMessage(master.guild, 1, {999, viewer.me.guid, "Raider-Realm"}), "GUILD", viewer.me.name)
+check(master.db.teamLeaders[1] == protectedLeader, "ordinary guild members cannot forge team-leader assignments")
+viewer.sync:Receive(M.PREFIX, M.TeamLeaderMessage("wrong", 1, {999, master.me.guid, "Raider-Realm"}), "GUILD", master.me.name)
+viewer.sync:Receive(M.PREFIX, M.TeamLeaderMessage(viewer.guild, 1, {999, master.me.guid, "Raider-Realm"}), "WHISPER", master.me.name)
+check(viewer.db.teamLeaders[1][3] == "Master-Realm", "team leader packets require the current guild and guild channel")
+check(not M.ValidTeamLeader(5, firstLeader) and not M.ValidTeamLeader(1, {2, master.me.guid, "bad|name"})
+    and not M.ValidTeamLeader(1, {2, "bad-guid", "Master-Realm"}), "leader records reject invalid teams, authors and names")
+viewer.online = false
+local update = {2, officer.me.guid, "Officer-Realm"}
+assert(M.MergeTeamLeader(officer.db, 1, update)); officer.sync:TeamLeaderRecord(1, update); advance(3)
+viewer.online = true; advance(11); viewer.sync:Hello(true); advance(8)
+check(M.TeamLeaderDigest(viewer.db) == M.TeamLeaderDigest(master.db)
+    and viewer.db.teamLeaders[1][3] == "Officer-Realm", "automatic discovery supplies offline leader updates from an officer cache")
+local a, b = {3, master.me.guid, "Master-Realm"}, {3, officer.me.guid, "Officer-Realm"}
+assert(M.MergeTeamLeader(master.db, 1, a)); assert(M.MergeTeamLeader(officer.db, 1, b))
+master.sync:TeamLeaderRecord(1, a); officer.sync:TeamLeaderRecord(1, b); advance(4)
+check(M.TeamLeaderDigest(master.db) == M.TeamLeaderDigest(officer.db)
+    and M.TeamLeaderDigest(master.db) == M.TeamLeaderDigest(viewer.db), "simultaneous officer edits converge to one leader per team")
+local clear = {4, master.me.guid, ""}
+assert(M.MergeTeamLeader(master.db, 1, clear)); master.sync:TeamLeaderRecord(1, clear); advance(3)
+check(viewer.db.teamLeaders[1][3] == "" and not M.MergeTeamLeader(viewer.db, 1, b), "old snapshots cannot resurrect a cleared crown")
+assert(M.MergeTeamLeader(master.db, 2, {5, master.me.guid, "Guest Friend-Other"}))
+local reloaded = M.Load(master.db)
+check(reloaded.teamLeaders[2][3] == "Guest Friend-Other" and reloaded.teamLeaders[2] ~= master.db.teamLeaders[2]
+    and reloaded.clock == 5, "compact per-team leaders including guests survive sanitized saved-data reloads")
+master.sync:Enqueue("H|" .. master.guild .. "|" .. M.Digest(master.db), "blocker")
+master.sync:TeamLeaderRecord(2, master.db.teamLeaders[2]); master.me.rank = 4; advance(3)
+check(not viewer.db.teamLeaders[2], "queued team-leader writes recheck officer permission before sending")
+master.me.rank = 0; master.sync:ScheduleTeamLeaders(); master.sync:Stop()
+check(not master.sync.teamLeaderReplyTimer, "stopping sync cancels pending leader-cache replies")
+-- Assistants use their own bounded, independently reconciled name registers.
+for _, c in ipairs(peers) do c.sync:Stop() end
+peers, tasks, packets = {}, {}, {}
+master, officer, viewer = peer(1), peer(2), peer(3)
+master.me.rank, officer.me.rank, viewer.me.rank = 0, 1, 4
+local legacyDigest = M.Digest(master.db)
+local assistant = {1, master.me.guid, "Guest-Other"}
+assert(M.MergeTeamAssistant(master.db, 101, assistant)); master.sync:TeamAssistantRecord(101, assistant); advance(3)
+check(viewer.db.teamAssistants[101][3] == "Guest-Other" and M.Digest(master.db) == legacyDigest,
+    "officer assistant designations sync to everyone without changing legacy roster digests")
+local protected = master.db.teamAssistants[101]
+master.sync:Receive(M.PREFIX, M.TeamAssistantMessage(master.guild, 101, {999, viewer.me.guid, "Raider-Realm"}), "GUILD", viewer.me.name)
+viewer.sync:Receive(M.PREFIX, M.TeamAssistantMessage("wrong", 101, {999, master.me.guid, "Raider-Realm"}), "GUILD", master.me.name)
+viewer.sync:Receive(M.PREFIX, M.TeamAssistantMessage(viewer.guild, 101, {999, master.me.guid, "Raider-Realm"}), "WHISPER", master.me.name)
+check(master.db.teamAssistants[101] == protected and viewer.db.teamAssistants[101][3] == "Guest-Other",
+    "assistant edits authenticate officer rank, guild and channel")
+check(not M.ValidTeamAssistant(100, assistant) and not M.ValidTeamAssistant(421, assistant)
+    and not M.ValidTeamAssistant(101, {1, "bad", "Name"}) and not M.ValidTeamAssistant(101, {1, master.me.guid, "bad|name"}),
+    "assistant data rejects invalid buckets and malformed stamps/names")
+viewer.online = false
+local newer = {2, officer.me.guid, "Officer-Realm"}
+assert(M.MergeTeamAssistant(officer.db, 102, newer)); officer.sync:TeamAssistantRecord(102, newer); advance(3)
+viewer.online = true; advance(16); viewer.sync:Hello(true); advance(10)
+check(M.TeamAssistantDigest(viewer.db) == M.TeamAssistantDigest(master.db)
+    and viewer.db.teamAssistants[102][3] == "Officer-Realm", "automatic discovery catches up assistant assignments after being offline")
+local first, second = {3, master.me.guid, "Master-Realm"}, {3, officer.me.guid, "Officer-Realm"}
+assert(M.MergeTeamAssistant(master.db, 103, first)); assert(M.MergeTeamAssistant(officer.db, 103, second))
+master.sync:TeamAssistantRecord(103, first); officer.sync:TeamAssistantRecord(103, second); advance(4)
+check(M.TeamAssistantDigest(master.db) == M.TeamAssistantDigest(viewer.db)
+    and M.TeamAssistantDigest(master.db) == M.TeamAssistantDigest(officer.db), "simultaneous assistant edits converge deterministically")
+local removed = {4, master.me.guid, ""}
+assert(M.MergeTeamAssistant(master.db, 103, removed)); master.sync:TeamAssistantRecord(103, removed); advance(3)
+check(viewer.db.teamAssistants[103][3] == "" and not M.MergeTeamAssistant(viewer.db, 103, second), "stale assistant caches cannot undo a removal")
+local loaded = M.Load(master.db)
+check(M.TeamAssistantDigest(loaded) == M.TeamAssistantDigest(master.db) and loaded.teamAssistants[101] ~= master.db.teamAssistants[101], "assistant records survive a sanitized saved-variable reload")
+-- A full four-team cache still fits the existing bounded paced transport.
+for team = 1, M.TEAMS do
+    for bucket = 1, M.SLOTS do
+        local id = team * 100 + bucket
+        assert(M.MergeTeamAssistant(master.db, id, {100 + id, master.me.guid, "Member" .. id .. "-Realm"}))
+    end
+end
+advance(16); viewer.sync:Hello(true); advance(35)
+check(M.TeamAssistantDigest(viewer.db) == M.TeamAssistantDigest(master.db) and #master.sync.queue == 0,
+    "all eighty bounded assistant registers converge through paced catch-up")
+master.sync:Enqueue("H|" .. master.guild .. "|" .. M.Digest(master.db), "blocker")
+local queued = {1000, master.me.guid, "Changed-Realm"}
+assert(M.MergeTeamAssistant(master.db, 101, queued)); master.sync:TeamAssistantRecord(101, queued)
+master.me.rank = 4; advance(3)
+check(viewer.db.teamAssistants[101][3] ~= "Changed-Realm", "queued assistant updates recheck officer permission before sending")
+master.me.rank = 0; master.sync:ScheduleTeamAssistants(); master.sync:Stop()
+check(not master.sync.assistantReplyTimer, "stopping sync cancels pending assistant replies")
+-- Off-spec is a separate player ledger: main roster packets and old clients
+-- remain unchanged, while independent clears and concurrent officer edits sync.
+for _, c in ipairs(peers) do c.sync:Stop() end
+peers, tasks, packets = {}, {}, {}
+master, officer, viewer = peer(1), peer(2), peer(3)
+master.me.rank, officer.me.rank, viewer.me.rank = 0, 1, 4
+local oldDigest = M.Digest(master.db)
+local osName, osRecord = "guest-other", {1, master.me.guid, 8, 2}
+assert(M.MergeOffSpec(master.db, osName, osRecord)); master.sync:OffSpecRecord(osName, osRecord); advance(3)
+check(viewer.db.offSpecs[osName][4] == 2 and M.Digest(master.db) == oldDigest,
+    "off-spec sync is independent of main specs and old roster packet digests")
+local osProtected = master.db.offSpecs[osName]
+master.sync:Receive(M.PREFIX, M.OffSpecMessage(master.guild, osName, {999, viewer.me.guid, 8, 3}), "GUILD", viewer.me.name)
+viewer.sync:Receive(M.PREFIX, M.OffSpecMessage("wrong", osName, {999, master.me.guid, 8, 3}), "GUILD", master.me.name)
+viewer.sync:Receive(M.PREFIX, M.OffSpecMessage(viewer.guild, osName, {999, master.me.guid, 8, 3}), "WHISPER", master.me.name)
+check(master.db.offSpecs[osName] == osProtected and viewer.db.offSpecs[osName][4] == 2,
+    "off-spec writes require officer rank and the correct guild channel")
+check(not M.ValidOffSpec("Guest-Other", osRecord) and not M.ValidOffSpec("", osRecord)
+    and not M.ValidOffSpec(osName, {1, master.me.guid, 6, 1}) and not M.ValidOffSpec(osName, {1, master.me.guid, 8, 4}),
+    "off-spec validation rejects ambiguous casing, empty names, invalid classes and invalid specs")
+viewer.online = false
+local osUpdate = {2, officer.me.guid, 8, 1}
+assert(M.MergeOffSpec(officer.db, osName, osUpdate)); officer.sync:OffSpecRecord(osName, osUpdate); advance(3)
+viewer.online = true; advance(16); viewer.sync:Hello(true); advance(10)
+check(M.OffSpecDigest(viewer.db) == M.OffSpecDigest(master.db) and viewer.db.offSpecs[osName][4] == 1,
+    "offline off-spec catch-up finds the latest officer cache")
+local osA, osB = {3, master.me.guid, 8, 2}, {3, officer.me.guid, 8, 3}
+assert(M.MergeOffSpec(master.db, osName, osA)); assert(M.MergeOffSpec(officer.db, osName, osB))
+master.sync:OffSpecRecord(osName, osA); officer.sync:OffSpecRecord(osName, osB); advance(4)
+check(M.OffSpecDigest(master.db) == M.OffSpecDigest(officer.db) and M.OffSpecDigest(master.db) == M.OffSpecDigest(viewer.db),
+    "simultaneous off-spec edits converge deterministically")
+local osClear = {4, master.me.guid, 8, 0}
+assert(M.MergeOffSpec(master.db, osName, osClear)); master.sync:OffSpecRecord(osName, osClear); advance(3)
+check(viewer.db.offSpecs[osName][4] == 0 and not M.MergeOffSpec(viewer.db, osName, osB), "stale snapshots cannot restore a cleared off-spec")
+local osLoaded = M.Load(master.db)
+check(osLoaded.offSpecs[osName] ~= master.db.offSpecs[osName] and osLoaded.offSpecs[osName][4] == 0 and osLoaded.clock == 4,
+    "compact off-spec records and clear stamps survive a validated reload")
+for _, c in ipairs(peers) do c.sync:Stop() end
+peers, tasks, packets = {}, {}, {}
+master, officer, viewer = peer(1), peer(2), peer(3)
+for i = 1, 1000 do assert(M.MergeOffSpec(master.db, "member" .. i .. "-realm", {i, master.me.guid, 8, i % 4})) end
+check(not M.MergeOffSpec(master.db, "overflow-realm", {1001, master.me.guid, 8, 1}), "off-spec storage is bounded to 1000 compact player records")
+viewer.sync:Hello(true); advance(175)
+check(M.OffSpecDigest(viewer.db) == M.OffSpecDigest(master.db) and not master.sync.offSpecSnapshot and #master.sync.queue == 0,
+    "large off-spec catch-up streams through the bounded paced queue rather than enqueueing a thousand packets")
+master.sync:Enqueue("H|" .. master.guild .. "|" .. M.Digest(master.db), "blocker")
+local osQueued = {1001, master.me.guid, 8, 3}
+assert(M.MergeOffSpec(master.db, "member1-realm", osQueued)); master.sync:OffSpecRecord("member1-realm", osQueued)
+master.me.rank = 4; advance(3)
+check(viewer.db.offSpecs["member1-realm"][4] == 1, "queued off-spec writes recheck officer permission before sending")
+master.me.rank = 0; master.sync:ScheduleOffSpecs(); master.sync:Stop()
+check(not master.sync.offSpecReplyTimer and not master.sync.offSpecSnapshot, "stopping sync releases off-spec snapshots and timers")
+-- Attendance is scoped to the opened team; each row is independently versioned.
+for _, c in ipairs(peers) do c.sync:Stop() end
+peers, tasks, packets = {}, {}, {}
+master, officer, viewer = peer(1), peer(2), peer(3)
+master.me.rank, officer.me.rank, viewer.me.rank = 0, 1, 4
+local day, oldAttendanceRoster = 20261209, M.Digest(master.db)
+for slot = 1, M.SLOTS do
+    local r = {1, master.me.guid, slot == 1 and "Master-Realm" or "", slot == 1 and 1 or 0, 0}
+    assert(M.MergeAttendance(master.db, 1, day, slot, r)); master.sync:AttendanceRecord(1, day, slot, r, true)
+end
+advance(5)
+check(M.AttendanceDigest(viewer.db, 1) == M.AttendanceDigest(master.db, 1) and M.Digest(master.db) == oldAttendanceRoster,
+    "new attendance snapshots reach viewers without changing the existing roster protocol")
+local guarded = master.db.attendance[1][day][1]
+master.sync:Receive(M.PREFIX, M.AttendanceMessage(master.guild, 1, day, 1, {999, viewer.me.guid, "Master-Realm", 1, 1}), "GUILD", viewer.me.name)
+viewer.sync:Receive(M.PREFIX, M.AttendanceMessage("wrong", 1, day, 1, {999, master.me.guid, "Master-Realm", 1, 1}), "GUILD", master.me.name)
+viewer.sync:Receive(M.PREFIX, M.AttendanceMessage(viewer.guild, 1, day, 1, {999, master.me.guid, "Master-Realm", 1, 1}), "WHISPER", master.me.name)
+check(master.db.attendance[1][day][1] == guarded and viewer.db.attendance[1][day][1][5] == 0,
+    "attendance edits authenticate current officer rank, guild and channel")
+check(M.AttendanceDate(20240229) and not M.AttendanceDate(20260229) and not M.AttendanceDate(21000229)
+    and not M.AttendanceDate(20261301), "attendance dates follow Gregorian calendar bounds")
+check(not M.ValidAttendance(5, day, 1, guarded) and not M.ValidAttendance(1, day, 21, guarded)
+    and not M.ValidAttendance(1, day, 1, {1, master.me.guid, "Bad|name", 1, 1})
+    and not M.ValidAttendance(1, day, 1, {1, master.me.guid, "Master-Realm", 1, 2}), "invalid attendance payloads cannot enter the cache")
+check(#M.AttendanceMessage(string.rep("1", 20), 4, day, 20, {2000000000, "Player-12345-123456789012345678901234567890", string.rep("n", 96), 11, 1}) <= 255,
+    "largest attendance row fits one bounded addon packet")
+viewer.online = false
+local attended = {2, officer.me.guid, "Master-Realm", 1, 1}
+assert(M.MergeAttendance(officer.db, 1, day, 1, attended)); officer.sync:AttendanceRecord(1, day, 1, attended, true); advance(3)
+viewer.online = true; viewer.attendanceTeam = 1; advance(16); viewer.sync:Hello(true); advance(12)
+check(M.AttendanceDigest(viewer.db, 1) == M.AttendanceDigest(master.db, 1) and viewer.db.attendance[1][day][1][5] == 1,
+    "opening a team catches up missed attendance through an officer cache")
+local x, y = {3, master.me.guid, "Master-Realm", 1, 1}, {3, officer.me.guid, "Master-Realm", 1, 0}
+assert(M.MergeAttendance(master.db, 1, day, 1, x)); assert(M.MergeAttendance(officer.db, 1, day, 1, y))
+master.sync:AttendanceRecord(1, day, 1, x, true); officer.sync:AttendanceRecord(1, day, 1, y, true); advance(4)
+check(M.AttendanceDigest(master.db, 1) == M.AttendanceDigest(officer.db, 1)
+    and viewer.db.attendance[1][day][1][5] == 0 and not M.MergeAttendance(viewer.db, 1, day, 1, attended),
+    "concurrent edits converge and stale checked records cannot restore an unchecked row")
+local bounded = M.New()
+for n = 1, 14 do assert(M.MergeAttendance(bounded, 1, 20261200 + n, 1, {n, master.me.guid, "Master-Realm", 1, 0})) end
+local days = M.AttendanceDays(bounded, 1)
+check(#days == M.ATTENDANCE_LIMIT and days[1] == 20261214 and days[#days] == 20261203
+    and not M.MergeAttendance(bounded, 1, 20261201, 1, {100, master.me.guid, "Master-Realm", 1, 1}),
+    "only the newest twelve dates are retained and old caches cannot resurrect retired dates")
+check(M.AttendanceDigest(M.Load(master.db), 1) == M.AttendanceDigest(master.db, 1), "attendance data survives sanitized reload")
+-- A full team history streams with a tiny date cursor, not a bulk packet queue.
+for _, c in ipairs(peers) do c.sync:Stop() end
+peers, tasks, packets = {}, {}, {}
+master, officer, viewer = peer(1), peer(2), peer(3)
+for n = 1, M.ATTENDANCE_LIMIT do
+    for slot = 1, M.SLOTS do
+        assert(M.MergeAttendance(master.db, 1, 20261200 + n, slot, {n * 100 + slot, master.me.guid, "Member" .. slot .. "-Realm", 8, slot % 2}))
+    end
+end
+viewer.attendanceTeam = 1; viewer.sync:Hello(true); advance(50)
+check(M.AttendanceDigest(viewer.db, 1) == M.AttendanceDigest(master.db, 1) and not master.sync.attendanceSnapshots[1]
+    and #master.sync.queue == 0, "full attendance history converges through paced bounded catch-up")
+master.sync:Enqueue("H|" .. master.guild .. "|" .. M.Digest(master.db), "blocker")
+local changed = {2000, master.me.guid, "Member1-Realm", 8, 0}
+assert(M.MergeAttendance(master.db, 1, 20261212, 1, changed)); master.sync:AttendanceRecord(1, 20261212, 1, changed, true)
+master.me.rank = 4; advance(3)
+check(viewer.db.attendance[1][20261212][1][5] == 1, "queued attendance writes recheck officer permission before sending")
+master.me.rank = 0; master.sync:ScheduleAttendance(1); master.sync:Stop()
+check(not master.sync.attendanceReplyTimers and not master.sync.attendanceSnapshots, "stopping sync releases attendance timers and cursors")
+-- Managed raid generations make deletion/recreation atomic across stale caches.
+for _, c in ipairs(peers) do c.sync:Stop() end
+peers, tasks, packets = {}, {}, {}
+master, officer, viewer = peer(1), peer(2), peer(3)
+local managedDay, generation = 20261210, {100, master.me.guid, 1}
+assert(M.MergeAttendanceState(master.db, 1, managedDay, generation))
+master.sync:AttendanceState(1, managedDay, generation)
+for slot = 1, M.SLOTS do
+    local r = {100, master.me.guid, "Member" .. slot .. "-Realm", 8, slot % 2}
+    assert(M.MergeAttendance(master.db, 1, managedDay, slot, r, generation)); master.sync:AttendanceRecord(1, managedDay, slot, r)
+end
+advance(6)
+check(M.AttendanceDigest(master.db, 1) == M.AttendanceDigest(viewer.db, 1) and viewer.db.attendance[1][managedDay][20], "managed snapshots reach viewers in bounded packets")
+local fullGuid = "Player-" .. string.rep("A", 20) .. "-" .. string.rep("B", 20)
+check(M.Guid(fullGuid) and #M.AttendanceMessage(string.rep("1", 20), 4, managedDay, 20,
+    {2000000000, fullGuid, string.rep("n", 96), 11, 1}, {2000000000, fullGuid, 1}) <= 255,
+    "generation-safe rows still fit maximum guild/GUID/name sizes in one packet")
+viewer.online = false
+local deletion = {101, master.me.guid, 0}
+assert(M.MergeAttendanceState(master.db, 1, managedDay, deletion)); master.sync:AttendanceState(1, managedDay, deletion); advance(3)
+check(M.AttendanceDeleted(officer.db.attendance[1][managedDay]) and not officer.db.attendance[1][managedDay][1], "deletion clears the old lineup on online peers")
+local staleRow = {9000, officer.me.guid, "Member1-Realm", 8, 1}
+master.sync:Receive(M.PREFIX, M.AttendanceMessage(master.guild, 1, managedDay, 1, staleRow), "GUILD", officer.me.name)
+master.sync:Receive(M.PREFIX, M.AttendanceMessage(master.guild, 1, managedDay, 1, staleRow, generation), "GUILD", officer.me.name)
+check(M.AttendanceDeleted(master.db.attendance[1][managedDay]) and master.db.clock == 101, "legacy writes and higher-clock rows from old generations cannot resurrect deleted raids")
+viewer.online = true; advance(16); viewer.sync:AttendanceHello(1); advance(6)
+check(M.AttendanceDeleted(viewer.db.attendance[1][managedDay]) and M.AttendanceDigest(viewer.db, 1) == M.AttendanceDigest(master.db, 1), "offline peers catch up deletion markers without any lineup rows")
+local recreated = {102, master.me.guid, 1}
+assert(M.MergeAttendanceState(master.db, 1, managedDay, recreated))
+-- Deliberately omit the header: each row independently identifies its generation.
+for slot = 1, M.SLOTS do
+    local r = {102, master.me.guid, "New" .. slot .. "-Realm", 8, 0}
+    assert(M.MergeAttendance(master.db, 1, managedDay, slot, r, recreated)); master.sync:AttendanceRecord(1, managedDay, slot, r)
+end
+advance(6)
+check(viewer.db.attendance[1][managedDay][1][3] == "New1-Realm" and M.AttendanceDigest(viewer.db, 1) == M.AttendanceDigest(master.db, 1), "new-generation rows converge even when the header is lost or arrives later")
+check(not M.MergeAttendance(viewer.db, 1, managedDay, 1, staleRow, generation)
+    and not M.MergeAttendance(viewer.db, 1, managedDay, 1, staleRow), "recreated raids reject old-generation and legacy edits even with higher revisions")
+local savedManaged = M.Load(master.db)
+check(M.AttendanceDigest(savedManaged, 1) == M.AttendanceDigest(master.db, 1) and savedManaged.attendance[1][managedDay].state ~= master.db.attendance[1][managedDay].state,
+    "generation metadata and lineups survive sanitized reloads without shared references")
+local denyState = {9999, viewer.me.guid, 0}
+master.sync:Receive(M.PREFIX, M.AttendanceStateMessage(master.guild, 1, managedDay, denyState), "GUILD", viewer.me.name)
+master.sync:Receive(M.PREFIX, M.AttendanceStateMessage("wrong", 1, managedDay, denyState), "GUILD", officer.me.name)
+master.sync:Receive(M.PREFIX, M.AttendanceStateMessage(master.guild, 1, managedDay, denyState), "WHISPER", officer.me.name)
+check(not M.AttendanceDeleted(master.db.attendance[1][managedDay]), "raid-state changes authenticate officer rank, guild and channel")
+check(not M.MergeAttendanceState(master.db, 1, managedDay, {103, master.me.guid, 2})
+    and not M.MergeAttendanceState(master.db, 5, managedDay, deletion), "malformed raid states cannot enter storage")
+local finalDeletion = {103, master.me.guid, 0}
+assert(M.MergeAttendanceState(master.db, 1, managedDay, finalDeletion)); master.sync:AttendanceState(1, managedDay, finalDeletion); advance(3)
+check(not M.MergeAttendanceState(master.db, 1, managedDay, {103, master.me.guid, 1})
+    and not M.MergeAttendance(master.db, 1, managedDay, 1, staleRow, {103, master.me.guid, 1}), "deletion wins a same-stamp conflict deterministically")
+check(M.AttendanceDeleted(M.Load(master.db).attendance[1][managedDay]), "deletion remains effective after reload")
+master.sync:Enqueue("H|" .. master.guild .. "|" .. M.Digest(master.db), "blocker")
+assert(M.MergeAttendanceState(master.db, 1, managedDay, {104, master.me.guid, 1}))
+master.sync:AttendanceState(1, managedDay, master.db.attendance[1][managedDay].state)
+local queuedRow = {104, master.me.guid, "Unauthorized-Realm", 8, 0}
+assert(M.MergeAttendance(master.db, 1, managedDay, 1, queuedRow, {104, master.me.guid, 1})); master.sync:AttendanceRecord(1, managedDay, 1, queuedRow, true)
+master.me.rank = 4; advance(5)
+check(M.AttendanceDeleted(viewer.db.attendance[1][managedDay]), "queued headers and generation rows recheck officer permission before sending")
 print(("PASS network/model: %d checks, %d delivered packets, simulated time %.1fs"):format(checks, #delivered, clock))

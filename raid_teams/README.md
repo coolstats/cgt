@@ -1,11 +1,270 @@
-# Cool Guild Tools — 0.9.18
+# Cool Guild Tools — 0.9.67
 
 One addon includes the guild search field, shared role/spec ledger, four raid
 rosters and the Professions tab. The former Guild Lookup runtime is included in
 the same manifest and private namespace. It no longer needs a separate addon.
 
-**0.9.18 refreshes the package version and ZIP filename for CurseForge
-resubmission.** Addon behavior remains the same as 0.9.17.
+**0.9.67 adds shared team colors.** Officers and the guild master can
+select a team under **Raid Rosters**, click **Edit team**, choose a color
+and save. The 16 swatches preview the team name before saving. The first
+four colors are the defaults for teams without a saved color. The team
+title, tab and each letter in the guild roster and search results match.
+Upgrade officers before renaming a team. Older clients omit the color
+when saving a name, which restores the default for that team.
+
+**0.9.66 shows raid team initials** in the guild roster and search results.
+Use `healer no team` to find healers without a raid assignment.
+
+**0.9.65 adds party and raid cooldowns.** Open **Raid Tools → Cooldowns**
+or use `/cgtcd` to see timers from other CGT players.
+
+**0.9.64 updates crafting costs** for the December hotfixes. Search
+**All recipes** for **Major Healing Potion** to see its First Aid materials.
+Existing reports and favorites keep their original keys.
+
+**0.9.63 opens the dressing room with Ctrl-click.** Ctrl-click the recipe
+name or icon to try on crafted gear. For items without an appearance,
+enchants and cooldown cards, Ctrl-click opens the details window.
+This also works in **My recipes** without changing your selections.
+
+**0.9.61 adds material icons.** Hover over a recipe to see each required
+item's icon, quantity and name on one line per ingredient.
+
+**0.9.59 keeps materials visible** when WoW redraws a recipe tooltip
+during fast scrolling.
+
+**0.9.58 fixes duplicate material lists** when item data arrives while
+you hover over a recipe or scroll through the directory.
+
+**0.9.57 adds favorites and materials to all 425 recipes.** Star a recipe
+to pin it above other matches on this character. Hover a row to see the
+materials per craft and the skill required. Scroll to compare tooltips
+without moving the mouse. Click a crafter's name to open an editable whisper
+with the item or enchant link, or its name if the link is unavailable.
+Press Enter to send it.
+
+**Relevance** puts online crafters first, then sorts by rarity and skill.
+**Most crafters** counts matching guild reports. **Item level** loads
+matching items in small batches. Direct enchants have no item level, so
+use **Skill required** to order them by profession rank.
+
+**0.9.56 adds item rarity colors.** Recipe names, icon borders and cooldown
+titles reflect the crafted item's quality. Crafter names retain their class
+colors. Direct enchants keep gold labels.
+
+**0.9.55 expands the guild directory to 411 recipes.** Open Professions
+and click an icon below the cooldown cards. The menu beside search filters
+for **New in Forever**, **Raid gear** or **Flasks & elixirs**. Raid gear
+includes crafts that use Malleable Essence of Nature. Click the same
+profession again to deselect it or use **Reset** to clear all filters.
+Hover a row for the crafted item's tooltip or a direct enchant's spell.
+**Online only** limits results to online crafters. Click a name
+to whisper or **+** to show more names. **No reports** means CGT has not
+received a matching list yet. The **Members** tab opens profession profiles.
+
+The catalogue uses [Forever profession data](https://wowforever.ninja/professions/).
+Material counts were checked against [build 1.60.1.71427 profession tables](https://endgametools.com/en/wow-forever/professions)
+and the local client hotfix cache. The addon bundles costs with each release.
+Future hotfixes may change them.
+Update guild members to 0.9.57 for expanded reports. Older recipe reports
+still load. Large selections use one versioned bitmap in a guild message.
+Scanning is manual. Each character should review and share their list
+again after learning a recipe. The addon automatically resends saved reports.
+
+**0.9.53 adds Goblin Sapper Charge and a guild recipe directory.**
+Open **Professions > Recipes > My recipes** and press **Scan**. The scan
+adds known spell matches to your draft. Check missing recipes manually
+and uncheck any you no longer know. **Save & share** replaces your list
+for guild members running this version. Save an empty list to clear it.
+
+The first 29 recipes cover Alchemy, Blacksmithing, Enchanting, Leatherworking
+and Tailoring. Search by recipe, profession or player and click a match
+to whisper. Reports come directly from each crafter. Offline results use
+previously received reports and can be stale. New installations need
+to see a crafter online to receive their list.
+
+**0.9.52 adds Party usage.** Open `/cgtparty` and choose **Start log**.
+Update everyone for private replies in instance groups. Converting your
+party to a raid preserves the running log.
+
+**0.9.51 reorganizes Raid usage.** Food now follows the flasks. Grouped
+flasks and weapon coatings keep individual item counts on hover. Update
+all raiders to 0.9.51 for Juju Flurry, Rumsey Rum Black Label and Lesser
+Stoneshield reports.
+
+**0.9.50 adds native item tooltips and individual consumable counts.**
+Raid usage keeps the core items on one page and adds less common items
+as they are observed. Its size, scale and position are saved separately.
+
+**0.9.49 simplifies Raid usage.** All ten consumable categories fit across
+one page, including Dark Rune and a single cheese icon for food. Escape
+closes Raid Tools while recording continues.
+
+**0.9.48 adds an icon grid and boss attempts.** Raid usage shows player and
+item totals for the whole raid or a single attempt. Update each raider to
+0.9.48 for private per-pull reports.
+
+**0.9.47 adds Raid usage.** Start a session in Raid tools to track observed
+consumables by player. Checks refresh immediately, and your ready checks
+also post a named consumables report.
+
+**0.9.46 adds named consumable reports.** Consumables announces the results
+in raid or party chat. Private check shows the same results locally. Updated
+clients can supply missing buff details. The Onyxia checks have been removed.
+
+**0.9.45 recognizes hybrid elixirs and corrects direct Armory links.**
+Tank and damage paladins can use physical, Arcane or Holy Power elixirs.
+Enhancement shamans can use physical, Arcane or Nature Power elixirs.
+Hover to see each matching timer. The earliest expiry drives the warning.
+
+**0.9.44 expands Raid tools → Consumables.** Inspect five checks per player,
+hover for details and share one optional line of anonymous totals. Weapon
+coating replies require 0.9.44 or later on the responding character.
+
+**0.9.43 hardens saved-assistant promotion.** Brief raid-data gaps receive
+bounded retries, GUIDs help match realmless guild names, and authority changes
+wake the watch. Tooltips show why assignment is waiting or stopped. `/cgtassist`
+prints status; the actual raid leader can run `/cgtassist apply` to retry, or
+`/cgtassist apply 2` for a specific saved team.
+
+**0.9.42 adds presence indicators to Professions.** Both the directory and
+cooldown lists show green Online text and a green dot beside online players'
+names; offline text and dots are grey. Update timestamps keep their normal colour.
+
+**0.9.41 fixes character setup startup and expands attendance management.**
+`/cgtsetup` now registers without the unsupported guild event. Attendance header
+buttons sit above the drag region. Delete a selected raid with confirmation;
+Raid actions can copy its lineup, move its date, mark everyone present or clear
+checks. Updated sync generations keep stale caches from restoring deleted raids.
+Attendance-sync users should all update to 0.9.41+.
+
+**0.9.40 renames Leader tools to Raid tools and matches Attendance to its blue
+button style.** Use `/cgtsetup` to preview or edit character setup even after
+completing it. Choose Later or close the popup to preview without saving changes.
+
+**0.9.39 redesigns team attendance.** A wider ledger shows raid dates side by
+side with player rates, class icons, search, filters and sorting. Select a date
+heading to see totals or mark current raid members. New raid uses a focused
+creation form; accidental checkbox edits have Undo. Move, resize and scale the
+window, with layout saved locally. Existing attendance and sync remain compatible.
+
+**0.9.38 removes the extra spec controls from Guild Statistics.** Click a class
+bar to show its main specs; the chart heading names that class. With no class
+selected, it shows the largest guild class. Off-spec assignments remain in
+Raid Rosters.
+
+**0.9.37 softens the statistics baselines.** Muted gold, 25% opacity and half the
+previous height give all four charts a subtle hairline.
+
+**0.9.36 adds a thin golden x-axis line to all four statistics charts.** Each
+line stays aligned with the bottoms of the bars as the panel resizes.
+
+**0.9.35 counts only profession skills at 275+ in Guild Statistics.** Each
+primary or secondary profession qualifies separately, still requiring a level 60
+character. Percentages use members with at least one reported skill at 275+.
+Unknown or lower skills are excluded; the Professions directory is unchanged.
+
+**0.9.34 limits Guild Statistics to level 60 characters.** All four charts,
+percentages and class drill-downs use level 60 guild members, including offline
+members. Existing roster events update levels without new polling or saved data.
+
+**0.9.33 adds team attendance.** Choose **Attendance** at the bottom of Raid
+Rosters, enter a date (YYYY-MM-DD), and click **New raid** to snapshot the team's
+players. Checkboxes save present/absent immediately; **Mark raid** checks connected
+players in your current raid without clearing those who attended earlier. Guests
+are included, and checked players do not need the addon. Everyone can view;
+officers and the guild master can record attendance. Use the date selector to
+revisit the latest twelve raids per team. Subsequent roster changes and
+**Clear roster** preserve these snapshots. Edits sync between 0.9.33+ clients;
+missed history catches up from an online officer when opened. Initial catch-up
+can take longer for a full history. Storage is bounded, controls are reused and
+closing the popup clears its temporary state; no idle polling is added.
+
+**0.9.32 adds one-time character setup.** Five seconds after login, a centred
+popup offers role, main-spec and profession icons. Save and finish records
+completion per character and shares personal choices. Later postpones it until
+the next login; `/cgtsetup` lets a completed character reopen it at any time.
+
+**0.9.31 removes the background tracks behind statistics bars.** Actual data
+bars, counts, tooltips and class-selection highlighting remain.
+
+**0.9.30 removes the redundant statistics heading and filter toolbar.** Charts
+use the freed space. Click class bars to drill down, switch classes or clear the
+selection; the spec chart keeps its own class selector and MS/OS switch.
+
+**0.9.29 keeps class context during drill-down.** Class bars retain their real
+counts and heights; the selected class is highlighted while other classes are
+muted. Roles, specs and professions still drill into the selection. Click a muted
+class to switch, or click the selected class again to clear it.
+
+**0.9.28 simplifies Guild Statistics.** Online/reporting counters and unknown
+categories are removed, leaving larger charts for classes, roles, three specs
+and professions. Percentages use known data, with their basis in hover tooltips.
+Class/online filters and MS/OS selection remain available.
+
+**0.9.27 puts Guild Statistics on one page.** Four vertical bar charts show
+classes, roles, specs and professions together, without scrolling. Icons and
+counts label the bars; hover for full names and percentages. A local class
+selector keeps MS/OS to three specs plus Unknown, while the summary counters
+retain the overall filtered guild coverage.
+
+**0.9.26 adds Guild Statistics.** Open the blue chart tab below Professions for
+class, role, main/off-spec and profession breakdowns. Summary cards show guild
+characters, online players and data coverage. Filter by class or online status,
+click class bars to cross-filter, and scroll through all charts. Class counts
+include non-addon members; shared data and unknowns are labelled separately.
+
+**0.9.25 simplifies player details and adds off-spec icons.** Main spec and
+off-spec each have three class-specific icons; click the selected icon again to
+clear it. The redundant Use player spec, Move and Remove buttons are gone.
+Right-click a grouped player for Remove from team, or double-click as before.
+Assist is now a blue command button below the crown, with the native silver
+outline assistant badge retained on group rows. Tooltips use concise titles.
+Off-specs are shared between updated clients independently of main specs.
+
+**0.9.24 adds shared team assistants and automatic raid assist.** Officers and
+the guild master can toggle the silver assistant icon opposite the crown in a
+selected player's details. Multiple assistants and guests are supported. The
+actual raid leader's addon applies assist for the team they view or invite,
+including later joins, and waits through combat. Clearing the saved designation
+keeps existing live raid permissions. Both clients need 0.9.24+.
+
+**0.9.23 adds one raid-leader crown per saved team.** Select an assigned player
+and click the empty crown beside their name. Officers and the guild master can
+assign or clear it; choosing another player moves the crown. A gold marker also
+appears on the leader's roster row, follows group moves and clears on removal.
+The saved designation syncs between 0.9.23+ clients and does not change the live
+raid's leader or permissions.
+
+**0.9.22 adds inline check overviews and a pull-timer toggle.** Consumables and
+Onyxia results show local green checks, red crosses, expiry and unknown totals
+below the action buttons. **Hide summary** clears them without a popup. Pull 10
+stays pressed and gold while active; click **Cancel pull** to stop the countdown.
+
+**0.9.21 redesigns the remote as Raid command**, with action tiles, readiness
+totals, Checks/Loot tabs, resizing, scale controls and saved layout. Local loot
+history records the latest 500 rare+ group items, keeps unassigned drops separate
+from confirmed recipients, and remains available across reloads. It includes
+search, item tooltips and confirmed clearing. Game receipts do not assert later
+trades or loot-council decisions; loot history is local in this first version.
+
+**0.9.20 adds raid schedules and a floating Raid leader remote.** A clock in
+Raid Rosters replaces the Sync button. Each team's raid days and CET start
+time appear below its tab name; officers can edit them. **Leader tools** or
+`/cgtrl` opens a movable panel with ready check, a shared 10-second pull countdown,
+Onyxia necklace checks and flask/food checks for the current raid/party. Reports
+distinguish missing data from Unknown and call out flasks with less than five
+minutes remaining. Automatic roster synchronization continues; `/cgtsync`
+requests a manual reconciliation when needed.
+
+**0.9.19 adds shared crafting cooldowns to Professions.** Three summary cards
+show Arcanite, Mooncloth and Cured Rugged Hide (Salt Shaker). Click a card or
+**Cooldowns** to see crafters, time remaining, report age and online status.
+Use **Ready only**, search, or click a crafter to whisper them. Your own report
+updates on login/reload, after relevant crafts and hourly; **Refresh my CDs**
+or `/cgtcd` requests an explicit read. Offline or stale reports are estimates,
+and unreadable data stays Unknown. This does not change profession detection's
+login/reload-only schedule.
 
 **0.9.17 limits automatic profession detection to login or `/reload`.** Skill
 changes, zoning, tab opens, profile clearing and ordinary combat/restriction
@@ -123,7 +382,7 @@ WoW reports availability/errors. Grouped guests and duplicate names are skipped,
 and a removed entry is checked again before sending its invitation. Auto groups
 matches a joined guest by full name/realm, then uses their actual raid GUID/index.
 Guest-only rosters can wait for arrivals. Same-name players on different realms
-are kept distinct. Class/spec/role are manual; guild-only profile/readiness
+are kept distinct. Class/spec/role are manual; guild-only profile
 requests and profession editing are not offered for guests.
 
 **0.9.0 adds Auto groups.** Invite team enables it when permitted, or use the
@@ -171,7 +430,7 @@ is used. Full groups are skipped in group order, wrapping to earlier groups
 when necessary. The selected group follows the successful assignment, and the
 search stays intact. The + button and single-result Enter shortcut use the same
 placement. A full team never replaces anyone. Right-click a candidate for role,
-profession and readiness actions. Team editing remains officer/GM only.
+profession and whisper actions. Team editing remains officer/GM only.
 
 **0.8.4 lists members with shared professions first**, alphabetically within that
 group, followed by members without professions in alphabetical order. A profile
@@ -205,12 +464,12 @@ decorations. Native.lua is unchanged from the user-verified working version.
 **Migration:** the display name is Cool Guild Tools. The technical folder and
 SavedVariables name remain `ForeverRaidTeams` / `ForeverRaidTeamsDB`, so all
 existing rosters, roles, specs and professions survive. Run Install.ps1 to install
-all thirteen runtime files and the MIT license, and move the old `AddOns/GuildLookup` folder to a dated
+all twenty-two runtime files and the MIT license, and move the old `AddOns/GuildLookup` folder to a dated
 workspace `.backups/GuildLookup-*` directory. No saved-data files are moved or
 edited. Restart WoW afterwards. For manual installation, keep only the combined
 `ForeverRaidTeams` folder enabled; remove the obsolete GuildLookup addon folder.
 
-The **Professions tab** below Raid Rosters shares compact profession profiles.
+Open **Professions > Members** below Raid Rosters to see shared profession profiles.
 Your own professions and skills are detected automatically after login or
 `/reload`; use **Detect mine** for an explicit refresh during the session.
 Other members supply automatic reports from their own addon. Empty or
@@ -244,10 +503,43 @@ results, draft, row references and UI timers; the small shared ledger persists.
 Sixteen directory rows are reused. Guild Lookup 1.5.0 also searches these reported
 professions and the shared role ledger (`heal`, `healer`, `tank`, `dps`).
 
+### Crafting cooldowns
+
+The three summary cards remain visible in Professions. Click a card to
+see the selected service with
+named Cooldown, Last report and Status columns. Ready online crafters appear
+first, followed by remaining timers, estimates and unknown data. **Ready only**
+includes only online crafters with a readable report from the last two hours.
+A ready cooldown does not confirm materials, crafting location or willingness
+to craft. Clicking a row opens a whisper composer without sending a message.
+
+Each client reads only its own learned recipes and cooldown APIs, without
+opening trade-skill windows. Cured Rugged Hide uses the Salt Shaker cooldown;
+the item must be carried for a reliable read. Unlearned recipes are unavailable;
+missing items, restricted values or failed APIs are Unknown. An entirely failed
+read preserves the saved report. Two matching reads confirm a report. Login and
+hourly checks defer during combat/restrictions; relevant successful crafts also
+schedule a read. Other transmutes recheck Arcanite's actual API result without
+assuming a shared duration. `/cgtcd` prints your detected states for testing.
+
+Cooldown reports use five numbers per player in a separate, bounded 1000-player
+table under the existing guild SavedVariables. Owners publish their own readings;
+officers may relay cached reports for offline owners. Reports use the existing
+paced hidden guild transport, with hourly discovery and explicit Sync catch-up.
+Both participants need 0.9.19 or later. These reports cannot be manually edited
+through the profession editor. No server or remote inspection is involved.
+
+Countdowns advance locally. An offline crafter or a report older than two hours
+shows an estimate, never a fresh Ready count. A 30-second display timer exists
+only while Professions is open; closing cancels it and drops filtered rows and
+editor state. The hourly collector remains active independently of that window.
+Cooldown messages refresh only the addon-owned Professions view, without touching
+native guild selection, promotion or removal controls.
+
 **0.6.9** cooperates with Guild Lookup 1.4.0's secure-click experiment. Native
 rows parked offscreen for member selection do not receive new role/spec widgets;
 visible native decorations refresh after the viewport is restored. The raid
-browser retains its addon-owned role/readiness menu and separate + assignment.
+browser retains its addon-owned role menu and separate + assignment.
 
 **0.6.6** anchors the panel to Blizzard's actual inset, whose bottom is at 26,
 rather than the sidebar's 29. This closes the exposed strip above the normal
@@ -255,7 +547,7 @@ bottom bar while keeping the native footer controls visible and usable.
 In the member browser, **click a name or + to add**, or **right-click for actions**.
 Adding preserves the query and skips full groups. **0.6.8** removes the
 failed Guild Lookup 1.3.0 native-row bridge: hovering/clicking a candidate never
-scrolls or prepares Blizzard member rows. Right-click opens the shared-role/readiness
+scrolls or prepares Blizzard member rows. Right-click opens the shared-role
 menu. Guild rank management belongs to
 Blizzard's original roster/details; this menu has no promotion actions.
 The first-open layering fix from **0.6.4** remains in place without reintroducing
@@ -278,7 +570,7 @@ It neither changes Blizzard's display mode nor hides/shows native content, so
 closing it does not run native initialization from an addon stack. Native tab
 clicks still change views and close our panel. Guild Lookup's forced J-to-roster
 behavior is suspended. Select Blizzard's original Roster tab for guild management.
-Role/readiness menus remain on addon-owned controls; native player menus and the
+Role menus remain on addon-owned controls; native player menus and the
 rank dropdown are unchanged. **Update both addons and reload** to clear old taint.
 Standalone Lua checks cannot reproduce the engine's taint VM.
 
@@ -298,11 +590,17 @@ members can set **only their own**, including from their raid assignment inspect
 These permissions are checked again on selection and on received addon messages.
 Changing a personal role cannot change assignments, specs, classes or team names.
 
-In the standard expanded guild roster, **Role** is a named, 44-pixel native-style
-column between Level and Class. It anchors to the actual pooled header buttons,
-at the bottom of their 60-pixel container. Native sorting IDs are preserved.
-The **Team column is removed** from the default guild roster and search results;
-team assignments remain saved and synchronized in Raid Rosters.
+The expanded guild roster and search results show **Role**, **Prof.** and
+**Team** between Level and Class. The column headers follow Blizzard's native
+header row and preserve sorting IDs. **Team** uses the first character after
+a leading word "Team", or the first character of the name otherwise. Team Jump
+shows **J**, Zebedy shows **Z** and Team 1 shows **1**. Two memberships appear
+as **J/B**. Three or four initials appear together in roster order to save
+space. Hover the role icon for full team names. A dash means no assignment.
+
+Search for `unassigned`, `available`, `no team`, `teamless` or `unrostered`
+to find members absent from all four rosters. Combine those filters with a
+role, class or profession. **Show Offline Members** still applies.
 Grouped professions and native extra-column layouts retain their original layout.
 
 Roles and assignment metadata use one cached index rather than scanning all four
@@ -350,18 +648,17 @@ team assignments but ignore the new role messages.
    client if the addon list has not detected it yet.
 2. Click the new **Raid Rosters** icon in the right-hand tab strip.
 3. Choose one of four teams. Each has four groups with five positions: **20 players**.
-4. Click a group header or an empty position, then click **+** beside a player in
-   the adjacent guild list to add them immediately. Click the player's name for
-   management actions. Search by name or class; online players
+4. Click a group header or an empty position, then click a player or their **+**
+   in the adjacent guild list to add them immediately. Right-click for player
+   actions. Search by name or class; online players
    appear first, with an Offline checkbox and a scrollbar for larger lists.
    Players already in the team are excluded. Search remains after adding;
    Enter adds a sole matching result and **x** clears the query.
-5. Click an assigned player for an inspector alongside the groups. Native
-   dropdowns set class/spec; icon buttons select tank, healer, or DPS. Changes
-   save immediately. **Move...** chooses
-   another group with room; **Remove** clears the assignment. There is no large
-   player picker popup or separate Save step.
-6. Use **Rename** for team names. Hover over assignments for full names, specs,
+5. Click an assigned player for an inspector alongside the groups. Choose class,
+   role and main/off-spec icons; changes save immediately. Drag to move or swap.
+   Right-click for **Remove from team**, or double-click to remove. There is no
+   large player picker popup or separate Save step.
+6. Use **Edit team** for names and colors. Hover over assignments for full names, specs,
    and roles. Rows show class and role icons; taller layouts also show
    spec text. The tab uses Blizzard's native tab border, icon layout, checked
    highlight and tooltip, with the **guild-bank opening sound** when clicked.
@@ -374,6 +671,346 @@ rank order, rather than a localized rank name or note/bank permissions.
 
 Each participating player needs **Forever Raid Rosters**, not just Guild Lookup.
 The ZIP in `dist` is the package to share with guildmates.
+
+## Raid schedules and raid tools
+
+Each saved team can have one designated raid leader. Select a player in one of
+its groups, then click the hollow crown beside their name in the right-hand
+inspector. It becomes gold when selected. Clicking the gold crown clears the
+designation; choosing a different player replaces the previous leader. Guild
+rank Officer or above is required to edit it; other members can view it. Guests
+already assigned to the roster can also receive the crown.
+
+The crown follows the player through moves/swaps between that team's groups,
+survives role/spec edits, and clears when their last assignment is removed or
+replaced. Clearing the whole roster also clears that team's crown, leaving other
+teams alone. A small crown appears on the designated player's row. Four compact,
+independently versioned leader records sync through paced authenticated guild
+messages, including offline catch-up and deterministic concurrent edits. Both
+clients need 0.9.23+. This is a saved roster designation, not an automatic change
+to the current raid's native leader or permissions.
+
+Each team tab shows its own schedule beneath the team name. Click the clock at
+the top right to select raid days and a 24-hour start time in CET (UTC+1). The
+guild master and officers can edit or clear a schedule; everyone can view it.
+Schedules are four independent versioned records. Offline catch-up, concurrent
+edits and clear tombstones use the existing bounded guild transport, without
+changing roster or profession records. Both clients need 0.9.20+ for schedules.
+There is no calendar invitation, local-time conversion or automatic invite job.
+
+Select a player and click the blue command icon below the crown to assign or clear team
+assist. Multiple assistants are allowed, including guests. Only officers and
+the guild master edit these designations; everyone can view the silver row
+badges. The gold leader badge takes precedence when a player has both saved
+designations. Assist follows moves and spec edits, and clears on removal,
+replacement or Clear roster. At most twenty independently versioned name
+registers per team are stored and synced, including removal tombstones.
+
+The actual raid leader must run 0.9.24+ and view or invite the intended team to
+activate automatic assist. The watch remains active with the guild window
+closed and applies assignments to later joins. Selecting another team changes
+the watch; disbanding, logout or changing guild clears it. Ordinary guild members
+who are actual raid leaders can apply the officer-defined assignments. Raid
+assistants and guild officers without actual raid leadership cannot promote.
+Combat, restrictions and matchmaking groups prevent actions. Brief unreadable
+roster data gets up to five short retries; persistent gaps wait for another event
+without idle polling. GUID matching aligns guild assistants with live members
+when Forever omits a realm suffix, while promotions target a readable native raid
+name. Promotions are paced and checked against fresh rank data, allowing up to
+four seconds for confirmation and excluding time paused in combat/restrictions.
+API rejection or missing confirmation ends the watch with a visible reason.
+
+Hover **Auto groups** or the saved-assistant button for this client's status.
+`/cgtassist` prints it locally. The actual raid leader can run **`/cgtassist apply`**
+to start a fresh attempt, or `/cgtassist apply 2` for another saved team. This
+explicit action reapplies saved assignments, including previously demoted players.
+Selecting another team and returning also starts a fresh watch. Leadership changes
+and returning from an instance wake an existing watch automatically.
+
+Clearing a saved assistant does not demote that player in the current raid. A
+manual native demotion is respected for the rest of the watch, until that player
+leaves/rejoins, receives a new saved assignment, or another team is selected.
+The addon never transfers native raid leadership or demotes unrelated assistants.
+
+**Raid tools** opens a movable **Raid command** panel parented to the main game
+UI, so closing the guild window leaves it open. Drag its header to move it, close
+it with X, or toggle it using `/cgtrl`. Buttons act on the current raid/party,
+including guests. The party leader, raid leader or raid assistants can run
+checks and start a log without a guild rank or a saved team.
+
+- **Ready check** starts Blizzard's ready check and posts a named consumables
+  report. The same applies to a native ready check when the game identifies
+  you as the initiator, even when the panel is closed.
+- **Pull 10** starts Blizzard's shared 10-second countdown, without requiring DBM.
+  While active, the button stays pressed and gold and reads **Cancel pull**.
+  Click again to cancel the shared timer. Native start/cancel events and expiry
+  reset its state; reopening during an active pull restores the cancel action.
+- **Consumables** checks the current group, then automatically posts a named
+  report to party, raid or instance chat. Players with the same issues share one label.
+  Ready players, players with good buffs but unverified weapons, and players
+  whose buffs could not be verified are listed separately. Confirmed gaps,
+  low food and expiring buffs take priority so each player appears once.
+- **Private check** runs the same scan without posting to chat. Both checks
+  display one row per player. Hover for names of effects,
+  food strength, eligible elixirs and individual weapon results. A clock marks
+  under five minutes, a dash means exempt and a question mark means unverified.
+  Visible helpful buffs work for players without the addon. A hidden aura
+  leaves the scan incomplete while later readable effects still count.
+  CGT 0.9.46+ can supplement the leader's scan with a private report of the
+  player's recognized consumable effects, remaining times and food tier.
+  Hover a player to see whether a report arrived.
+  - **Flask** includes Classic and Forever Natural flasks. A hidden timer
+    leaves expiry unverified.
+  - **Food 45+** compares the active effect against level-45 cooking bonuses
+    (+20 primary stat or Spirit, +40 attack power, +28 spell damage or +44
+    healing). Lower values show Low. Different dishes can share the same buff,
+    so this grades equivalent strength when readable, not the item itself.
+  - **Elixir** requires one recognized option suited to class and role. Raid
+    roles, saved assignments and reported specs help resolve hybrids. Extra
+    recognized elixirs appear on hover with their remaining time when known.
+    Tank and melee paladins also qualify with Arcane, Greater Arcane or Holy
+    Power. Enhancement shamans also qualify with Arcane, Greater Arcane or
+    Nature Power. Ambiguous roles remain unverified.
+  - **Firewater** checks melee and tanks for Winterfall or Distilled Firewater
+    or Juju Might independently of their elixir.
+  - **Weapon** checks recognized stones and oils on each equipped weapon.
+    A single hidden group request collects private replies for up to 1.25 seconds
+    from CGT 0.9.44+ clients. Missing replies and unrecognized temporary
+    enchants stay unknown. Shields, permanent enchants and class imbues
+    do not count as weapon coatings.
+
+Readiness checks run outside combat and restrictions. Results are snapshots.
+Each click immediately refreshes visible effects and equipment. Replies
+update the rows as they arrive. A newer check replaces the previous request
+and cancels any unsent lines. Earlier clients can rate-limit repeat requests.
+Completed checks show an inline local overview below the
+action buttons, visible only to the player who ran the check. Native green checks,
+red crosses, expiry warnings and unknown symbols summarize totals; the detailed
+player table stays underneath. Hover the summary for attention details, or click
+**Hide summary** to reclaim the space. The overview remains until hidden or
+replaced. It follows the panel's resize/scale and stays out of the Loot tab.
+Closing the remote or changing groups clears it. No public emote is sent.
+Public reports use messages of up to 240 bytes, spaced 0.8 seconds apart.
+Group changes, loss of leadership, restrictions
+or closing the remote stop pending reports. Only group leaders and assistants
+can request reports. Replies must match the sender, group and current request.
+Results are temporary and
+closing releases result tables, timers and UI event subscriptions while keeping
+the small reusable row pool. Drag the bottom-right grip to resize, use **- / +**
+to scale (65-150%), and **Reset size** to restore defaults. Position, dimensions
+and scale persist across reloads. A fixed 28-row pool adapts to the available
+space in each tab. Smaller layouts show fewer rows and scroll normally.
+
+Open **Cooldowns** with `/cgtcd`. Search by player or ability. Hover a row
+to see when the player last reported. Leaders and raid assistants can use
+**Sync now** to request a fresh snapshot once every five seconds.
+
+- CGT 0.9.65+ automatically shares known cooldowns with the current group
+  through hidden party, raid or instance messages. The window can stay closed.
+  Clients refresh on joining, tracked casts, ready checks, pull countdowns,
+  combat end and encounter end, with a 30-second periodic check. Leaving
+  the group releases the timers. No cooldown history is saved to disk.
+- **Ready** means the owner recently reported a clear cooldown. It does
+  not check mana, range or target eligibility. **Last ready** means the
+  report is stale or communication is restricted. **No report** means
+  CGT has not received a snapshot from this player.
+- A blue bar counts down a reported timer. An amber **~** marks an estimate.
+  A visible cast can restart a timer using that player's last measured
+  duration or a readable base duration for a first cast. Expired estimates
+  show **Unknown** until confirmed. When the game hides both casts and
+  cooldowns, CGT can miss uses and resets until the next report.
+- Tracked abilities include Rebirth, Soulstone, Mana Tide Totem, Innervate,
+  Tranquility, Divine Shield, Blessing of Protection, Lay on Hands, Divine
+  Intervention, Power Infusion, Fear Ward, Shield Wall, Last Stand, Ice
+  Block, Vanish and Feign Death. Soulstone tracks the item cooldown and
+  requires a stone in bags to report ready. It does not identify a target.
+- Combat alone permits cooldown reports and private usage totals if the
+  chat API is available. Chat lockdown suspends communication. Raid
+  actions and consumable scans still require their existing safety checks.
+
+Open `/cgtparty` for the current group's consumable grid. In **Party usage**,
+choose **Start log** and **End log**. In **Raid usage**, use **Start raid**
+and **End raid**. Closing the panel keeps recording. Ending a log preserves
+the results until you start another log, reload or log out.
+
+A premade party uses party chat even inside a dungeon. A separate instance
+group uses instance chat. Switching between those groups, leaving the group
+or losing leader and assistant permissions ends the log. Converting the
+same party to a raid keeps the totals.
+
+- The grid starts with 37 columns. Titans, Distilled Wisdom and Supreme
+  Power lead the grid. The four Natural flasks and Chromatic Resistance
+  share the fourth column. Food is fifth. Both Firewater effects share a column.
+  The cheese icon groups all food buffs. Hover it for an observed buff
+  and a list of the food effects, since several dishes can share a spell.
+  Healing potions and world buffs are excluded. Mender's counts as a combat
+  potion because it boosts healing power.
+- Elemental Sharpening Stone has its own column. Other tracked stones and
+  oils share one. The two Stoneshield ranks also share a column. Hover
+  grouped counts to see the most-used item's tooltip and the breakdown.
+  Juju Might, Juju Flurry, Rumsey Rum Black Label and Greater Nature,
+  Shadow and Arcane Protection each have a column. Juju Flurry counts
+  the caster's successful use even when the recipient is another player.
+- Hover an icon or a player's cell for the native item tooltip and use count.
+  Hover a player name for their breakdown and last observed use times.
+  The number under each icon is the group total. **Used only** hides empty
+  columns. Escape closes the panel without stopping recording.
+- Open **Whole party** or **Whole raid** to select a live pull, wipe or kill. Each encounter
+  gets its own attempt number. The most recent 100 pulls remain selectable.
+  CGT uses the game's encounter start and end events. Uses between pulls,
+  unrecognized encounters and effects without a reliable application time
+  contribute only to the full group totals. Existing buffs at pull time do
+  not count as fresh uses.
+- Existing buffs establish a baseline. Newly gained or refreshed buffs count
+  once. Recognized potion, stone and oil casts count when they succeed.
+  Checking repeatedly or swapping equipment adds no uses. Some dishes and
+  potions share effects. The log groups these together.
+- Updated group members privately share only their own recognized counts
+  with the requesting leader or assistant. A blue + marks a reply for the
+  current view. Version 0.9.48 tags pull reports with the encounter ID
+  and start time. An ambiguous match is ignored. Older clients can still
+  contribute whole-raid totals.
+  Local and reported counts use the higher total for each effect to avoid
+  double counting. Reporting ends automatically if the requester disappears.
+- Blank cells mean no use was observed. Range, hidden spells, restrictions,
+  missing packets and unrecognized effects can all cause undercounts.
+  Use the Checks tab to see current buffs, including ones active before start.
+
+The **Loot history** tab records local rare-or-better group drops. Readable loot
+windows supply unassigned drops with a source identity; game encounter/loot-chat
+receipts confirm recipients. Source identities prevent duplicate reopened corpses,
+and chat/encounter echoes pair once without merging two legitimate copies.
+Unreadable fields are skipped. The history does not alter loot methods, awards,
+rolls or trades. A recipient is the player confirmed by a game receipt, which
+may be a master looter rather than an eventual loot-council winner.
+
+The most recent 500 entries persist account-wide under the existing SavedVariables
+root in `localData`, independently of guild roster records and sync messages.
+Recording continues while grouped with the panel closed, using events without
+timers or polling. Search by item, recipient or source; hover for the item tooltip
+and receipt details, or Shift-click to insert a link into chat. **Clear history**
+requires confirmation. Closing drops search results, row references and UI refresh
+work, while retaining the bounded saved log and panel settings. History is local;
+this version does not synchronize it to other addon users or infer later trades.
+
+## One-time character setup
+
+An unconfigured character sees a centred setup popup five seconds after login
+or reload. Click Tank, Healer or DPS, choose one of the class's three spec icons
+(or Not set yet), and select up to two primary profession icons. Available skill
+and profile data prefill the choices. Clicking a profession again removes it;
+None clears the profession selection. Known skill ranks and secondary skills
+are preserved without requiring extra fields.
+
+**Save and finish** saves personal choices through the existing guild ledgers
+and owner reports, then sets `CoolGuildToolsCharacterDB.setupComplete = 1`.
+This variable and the compact preferences are declared with
+`SavedVariablesPerCharacter`, so completion belongs to that character, not the
+account or guild. A later login on that character does not show the popup.
+
+**Later** or X closes the unsaved draft and leaves the flag at 0; it will be
+offered next login, without reopening on every zone or guild update. Loading,
+combat and chat restrictions defer the automatic popup. Failed saves do not mark
+an unconfigured character complete. Logout cancels any pending timer and draft.
+
+Characters without a guild can finish locally; sharing remains queued until
+their guild identity is available. The saved role fills a missing personal
+ledger but does not undo later guild-ledger edits on every login. The chosen
+spec is used in that character's owner reports until changed with `/cgtsetup`.
+This does not rewrite officer-authored raid assignments or anyone else's data.
+Automatic profession detection continues to refresh actual skills on later logins.
+
+Use **`/cgtsetup`** to edit these preferences manually without the login delay.
+Completed characters allocate no automatic popup controls, and the feature uses
+one login deadline plus events, without idle or per-frame polling.
+
+## Team attendance
+
+Open **Raid Rosters → Attendance** for the selected team's ledger. The latest
+twelve raid dates appear chronologically across the table. Click a date heading
+to select it; the cards show that raid's present/absent counts and the team's
+overall rate across complete saved dates. Checked means present, unchecked means
+absent, `-` means the player was not rostered, and `?` means the date is syncing.
+
+**New raid** opens a date form, prefilled for today. Creating a date snapshots
+the team's current lineup, including guests; choosing an existing date opens it
+without resetting attendance. Later roster moves, removals and Clear roster
+preserve historical lineups. The latest twelve dates per team are retained.
+
+Officers and the guild master can edit checkboxes. **Mark current raid** checks
+connected players who were rostered on the selected date, keeping earlier
+attendees checked. Players being marked do not need the addon. **Undo** reverses
+the last manual checkbox change only if a newer edit has not replaced it.
+Everyone in the guild can view, including past members of that team.
+
+**Delete raid** asks for confirmation before removing the selected date and its
+attendance from the view. A shared deletion marker prevents stale caches from
+restoring it. The bounded twelve-date window includes these hidden markers;
+deleted dates can be explicitly recreated within that window.
+
+**Raid actions** offers **Copy lineup to date** (attendance starts unchecked),
+**Move raid to date** (keeps lineup and checks, removes the old date), **Mark all
+present**, and **Clear all checks**. Bulk changes require confirmation. Copy and
+move refuse to overwrite an active destination raid, and management actions
+recheck permissions and whether their source changed while a form was open.
+
+Search by name or class, toggle **Current roster only**, or click the Player and
+Attendance headings to sort. Page controls and the mouse wheel reach historical
+players. Rates count only raids that included that player in a complete snapshot;
+unrostered dates are not absences. A player with no recorded raids shows `--`.
+
+Drag the header, resize from the corner, or use **- / + / Reset** to adjust the
+window. Only five local layout numbers persist. Twenty row controls are reused;
+computed history, record references, search, filters, Undo and refresh timers are
+released on close. Attendance uses a bounded per-team sync protocol
+and adds no idle polling. Missed dates catch up from an online officer's cache.
+Attendance-sync users need **0.9.41+** for managed raids and deletion support;
+older saved dates migrate when explicitly managed. Other addon data is retained.
+
+## Guild Statistics
+
+Click the **blue chart tab below Professions**. Everyone in the guild can view
+the dashboard; there are no officer-only statistics. It counts current level 60
+guild characters, including offline players, rather than unique accounts.
+Other or unknown levels, external raid guests, former members and duplicate
+assignments are excluded from all charts and percentage denominators.
+
+- **Classes:** the level 60 guild roster supplies class counts, including players
+  who do not run the addon. Class-coloured bars show counts; hover for percentages.
+- **Raid roles:** explicit shared roles take priority, including an explicit
+  Unset. Saved raid roles and owner reports supply remaining known roles;
+  classes alone never imply a role. The chart shows tank, healer and DPS only.
+- **Main specs:** valid shared owner reports take priority, with the saved
+  roster spec as a fallback. Click a class bar to see that class's three main specs.
+  With no class selected, the chart shows the largest class and names it in the
+  heading. Cached reports may
+  describe an earlier session; missing or mismatched-class data is excluded.
+- **Professions (275+):** primary and secondary skills from shared profiles,
+  counting only skills of at least 275. Each profession qualifies separately;
+  unknown ranks and skills below 275 are excluded. Percentages use level 60
+  characters with at least one qualifying skill. Each character counts once per
+  profession; someone with two qualifying crafts appears in both, so these
+  percentages can total more than 100%.
+
+There are no summary counters or unknown/unreported bars. Percentages are based
+on known classes, assigned roles, known specs within the selected class, or members
+with a reported profession skill at 275+. Hover tooltips identify that basis; unreported characters
+are never guessed into a role, specialization or profession.
+
+Click a class bar to drill into roles, specs and professions. The class chart retains all real counts, heights and its overall
+percentage denominator; unselected classes become muted rather than zero.
+Click a muted class to switch, or click the selected class again to clear it.
+Online and offline level 60 guild characters are included; there is no separate header
+or global filter toolbar.
+All four vertical bar charts fit on one page, with class/profession icons below
+their bars. Hover bars for full names, counts and percentages. Class data needs no other addon users; roles,
+specs and professions become more complete as existing shared reports arrive.
+
+The dashboard creates no new saved database or communication channel, performs
+no inspection and adds no polling. It builds its controls only on first use,
+coalesces updates while visible, reuses all chart rows, and clears computed
+tables, filters and subscriptions when closed. Native guild-management controls
+remain in their original view; the addon never invokes their handlers.
 
 ## Roles, classes, and specs
 
@@ -388,16 +1025,19 @@ including the drag ghost. Unset specs keep the original class icon. The guild
 roster/search uses the first explicitly assigned spec in team order; each raid
 assignment shows its own selected spec. No spec is guessed for an unassigned player.
 
-**Use player spec** requests that character's current class/spec from their
-addon if they are online and applies the response. This requires an explicit
-officer action; background reports never overwrite the plan. If the
-player is offline, a previous cached report can be used. The cache holds at most
-500 compact profiles per guild. If the client cannot determine a spec, the report
-leaves it Unset. Feral role is left unset unless the player has an explicit group
-role; it is not guessed to be tank or damage.
+The **MS** and **OS** rows each show that class's three specialization icons.
+Click an icon to select it; click it again to clear. MS uses gold highlighting,
+OS blue. Only officers and the guild master can edit these roster specs, including
+guests. Main spec stays on the team assignment. Off-spec is a separate shared
+player ledger, follows the player across teams, and is ignored when the selected
+class does not match. Changing off-spec cannot change their main spec or role.
+The ledger holds at most 1000 compact four-field records per guild, including
+versioned clears. Both clients need 0.9.25+ for OS sharing, offline catch-up and
+deterministic concurrent edits. Existing main-spec packets remain unchanged.
 
-An online player without the addon cannot answer these requests. This first
-version does not initiate inspection or use external character APIs.
+New assignments can use cached owner class/spec reports to prefill their main
+spec. Background reports never overwrite the saved plan. This bounded cache
+holds at most 500 profiles; no inspection or external character API is used.
 
 ## Moving players
 
@@ -428,21 +1068,6 @@ engine's longer drag threshold. Ordinary clicks remain clicks. Its movement
 watcher exists only while the mouse is held; release, closing or cancellation
 removes the callback.
 
-## Asking about Onyxia readiness
-
-Right-click a role icon, raid assignment or Guild Lookup search result and choose
-**Ask Onyxia readiness**. The requested character's addon checks for a carried
-**Drakefire Amulet (16309)**, excluding bank storage, and replies over hidden guild
-addon messages. The result appears in your local chat and raid-panel status.
-This checks the required carried item, rather than claiming to inspect another
-player's quest history. Blizzard's [Forever raid overview](https://worldofwarcraft.blizzard.com/en-gb/news/24303009)
-states that each player must carry the amulet to enter Onyxia's Lair.
-
-Both players need 0.6.0 or newer. Offline players, older addon versions and an
-unavailable inventory API produce **Unknown**, including an eight-second timeout.
-Replies must come from the requested current guild member and match the request
-nonce. Responses are rate limited, pending requests are cancelled on guild change
-or logout, and no inventory report is saved permanently.
 
 ## Inviting a team
 
@@ -517,24 +1142,36 @@ Or run from the workspace:
 .\raid_teams\Build.ps1
 ```
 
-The build produces `dist/CoolGuildTools-0.9.18.zip` containing only the manifest
-and twelve runtime Lua files, plus the project's MIT license. Tests and tools are excluded. There are no bundled
+The build produces `dist/CoolGuildTools-0.9.67.zip` containing only the manifest,
+runtime Lua files and the project's MIT license. Tests and tools are excluded. There are no bundled
 libraries or external services. Targets Forever Interface 16001 / Lua 5.1.4.
 
 ## Validation
+
+To compare the catalogue with cached recipe hotfixes, run
+`python raid_teams/tests/recipe_costs.py <path-to-DBCache.bin>` from the workspace
+root. The cache only covers changed records. Check the full profession tables
+after a client build change.
 
 From the workspace root:
 
 ```powershell
 Get-ChildItem raid_teams/ForeverRaidTeams/*.lua | ForEach-Object { luac5.1 -p $_.FullName }
 lua5.1 raid_teams/tests/network.lua
+lua5.1 raid_teams/tests/assistants.lua
+lua5.1 raid_teams/tests/ui.lua .reference statistics
+lua5.1 raid_teams/tests/ui.lua .reference onboarding
+lua5.1 raid_teams/tests/ui.lua .reference attendance
 lua5.1 raid_teams/tests/profession_order.lua
 lua5.1 raid_teams/tests/auto_professions.lua
+lua5.1 raid_teams/tests/cooldowns.lua
+lua5.1 raid_teams/tests/loot.lua
 lua5.1 raid_teams/tests/ui.lua
 lua5.1 raid_teams/tests/invites.lua
 lua5.1 raid_teams/tests/groups.lua
 lua5.1 guild_lookup/tests/run.lua .reference/CommunitiesMemberList.lua
 lua5.1 guild_lookup/tests/run.lua .reference/CommunitiesMemberList.lua .reference/GuildRoster.lua
+lua5.1 guild_lookup/tests/run.lua .reference/CommunitiesMemberList.lua .reference/GuildRoster.lua .reference/GuildRoster.xml .reference/GameDialogDefsMainline.lua
 lua5.1 raid_teams/tests/ui.lua .reference window
 lua5.1 raid_teams/tests/ui.lua .reference window-reverse
 lua5.1 raid_teams/tests/ui.lua .reference roster
@@ -542,6 +1179,8 @@ lua5.1 raid_teams/tests/ui.lua .reference professions
 lua5.1 raid_teams/tests/ui.lua .reference guests
 lua5.1 raid_teams/tests/ui.lua .reference armory
 lua5.1 raid_teams/tests/ui.lua .reference presence
+lua5.1 raid_teams/tests/ui.lua .reference leader
+lua5.1 raid_teams/tests/ui.lua .reference raid_cooldowns
 .\raid_teams\tests\install.ps1
 ```
 
@@ -577,8 +1216,9 @@ authorization, recycled identities, the native column-header layout, geometry
 restoration, secret identities, cached lookup counts and active search metadata.
 The `roster` test additionally uses the ColumnDisplay methods extracted unchanged
 from Forever's `SharedUIPanelTemplates.lua` as `.reference/ColumnDisplay.lua`.
-Network checks cover forged roles, cached relays, the 1,000-record role-ledger
-transfer, and authenticated/negative/unknown Onyxia replies with timeout cleanup.
+Network checks cover forged roles, cached relays and the 1,000-record role-ledger
+transfer. Raid Tools checks cover incomplete aura scans, private replies,
+legacy weapon reports, named group chat, silent checks and timeout cleanup.
 
 These do not replace a live Forever test. First live check:
 
@@ -596,7 +1236,7 @@ These do not replace a live Forever test. First live check:
    also test Cancel and closing the tab.
 7. After restarting with the combined addon, open an original guild row and change a
    rank as an authorized officer. Repeat after clearing a search and
-   after opening a role/readiness menu. Confirm no blocked-action popup appears.
+   after opening a role menu. Confirm no blocked-action popup appears.
 
 Live-client placement, native UI
 integration during combat, and actual inter-client delivery still need that check.

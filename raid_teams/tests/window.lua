@@ -200,6 +200,8 @@ local function loadRosters()
     ctx.install()
     assert(loadfile("raid_teams/ForeverRaidTeams/Roster.lua"))("ForeverRaidTeams", ctx.addon)
     assert(loadfile("raid_teams/ForeverRaidTeams/Professions.lua"))("ForeverRaidTeams", ctx.addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/Statistics.lua"))("ForeverRaidTeams", ctx.addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/Onboarding.lua"))("ForeverRaidTeams", ctx.addon)
 end
 local manifestFile = assert(io.open("raid_teams/ForeverRaidTeams/ForeverRaidTeams.toc", "rb"))
 local manifest = manifestFile:read("*a"); manifestFile:close()
@@ -210,9 +212,16 @@ for path in manifest:gmatch("([^\r\n]+)") do
         seen[path] = true; modules[#modules + 1] = path
     end
 end
-check(#modules == 11 and seen["Groups.lua"] and seen["Search.lua"] and seen["Native.lua"] and seen["GuildLookup.lua"]
-    and seen["Professions.lua"], "one manifest contains every guild feature")
+check(manifest:find("Recipes.lua", 1, true) < manifest:find("Professions.lua", 1, true), "recipe directory loads before professions")
+check(#modules == 25 and seen["RaidCooldowns.lua"] and seen["Recipes.lua"] and seen["RaidUsage.lua"] and seen["Attendance.lua"] and seen["Onboarding.lua"] and seen["Statistics.lua"] and seen["Assistants.lua"] and seen["Groups.lua"] and seen["Search.lua"] and seen["Native.lua"] and seen["GuildLookup.lua"]
+    and seen["Professions.lua"] and seen["AutoProfessions.lua"] and seen["Cooldowns.lua"]
+    and seen["Schedule.lua"] and seen["Consumables.lua"] and seen["RaidLeader.lua"] and seen["RaidLoot.lua"] and seen["RaidLeaderView.lua"], "one manifest contains every guild feature")
+check(manifest:find("Consumables.lua", 1, true) < manifest:find("RaidLeader.lua", 1, true), "consumable rules load before raid tools")
+check(manifest:find("RaidLeader.lua", 1, true) < manifest:find("RaidCooldowns.lua", 1, true)
+    and manifest:find("RaidCooldowns.lua", 1, true) < manifest:find("RaidLeaderView.lua", 1, true),
+    "cooldown tracker loads between raid transport and UI")
 check(manifest:find("## SavedVariables: ForeverRaidTeamsDB", 1, true), "combined addon retains the existing saved database")
+check(manifest:find("## SavedVariablesPerCharacter: CoolGuildToolsCharacterDB", 1, true), "onboarding preferences and completion are stored per character")
 if ctx.reverse then loadLookup(); loadRosters() else loadRosters(); loadLookup() end
 local function emit(event)
     local frames = {}
@@ -364,14 +373,37 @@ local profWidget = ctx.addon.Roster.widgets[lookup.Results.rows[1]]
 check(profWidget.prof.icons[1]:GetTexture() == ctx.M.professionByID[171].icon
     and profWidget.prof.icons[2]:GetTexture() == ctx.M.professionByID[182].icon,
     "combined filtered results show both shared primary-profession icons")
-check(lookup.Results.rows[1].cells[3].point[2] == 181 and lookup.Results.rows[1].icon.point[2] == 144
-    and lookup.Native.inset == 178, "search text, class icon and secure click area follow both added columns")
+check(lookup.Results.rows[1].cells[3].point[2] == 227 and lookup.Results.rows[1].icon.point[2] == 190
+    and lookup.Native.inset == 224, "search text, class icon and secure click area follow all added columns")
+for _, query in ipairs({"available", "Unassigned", " no   TEAM ", "unrostered", "teamless", "not assigned", "not rostered", "no raid team"}) do
+    search:SetText(query); ctx.advance(0.06)
+    check(#lookup.Results.members == #C.ordered - 1, query .. " finds every unassigned member")
+    for _, match in ipairs(lookup.Results.members) do
+        check(match.name ~= raider.name, query .. " excludes the assigned raider")
+    end
+end
+search:SetText("no team alchemy 300"); ctx.advance(0.06)
+check(#lookup.Results.members == 1 and lookup.Results.members[1].name == C.me.name, "combine a profession with availability")
+assert(C:RemoveSlot(1, 1))
+search:SetText("healer no team"); ctx.advance(0.06)
+check(#lookup.Results.members == 1 and lookup.Results.members[1].name == raider.name, "combine a role with availability")
+assert(C:SaveSlot(1, 1, raider.name, 8, 4, 1))
+check(#lookup.Results.members == 0, "active availability results drop assigned players without retyping")
+assert(C:SaveSlot(2, 1, raider.name, 8, 4, 1))
+assert(C:ClearTeam(1))
+check(#lookup.Results.members == 0, "a second roster still counts after clearing the first")
+assert(C:RemoveSlot(2, 1))
+check(#lookup.Results.members == 1 and decoration.team:GetText() == "-", "last removal restores a member and clears the previous team")
 search:SetText("Raider"); ctx.advance(0.06)
 check(ctx.addon.Roster.widgets[lookup.Results.rows[1]].prof.empty:IsShown(),
     "recycling a filtered row to an unknown profile removes its previous profession icons")
 C:SaveSlot(1, 1, raider.name, 8, 4, 1)
 C:Rename(1, "Team Jump")
-check(decoration.team == nil and C:TeamsFor(raider.name) == "TJ", "team metadata remains saved without drawing a search-result team column")
+check(decoration.team:GetText() == "|cffFFD152J|r" and C:TeamsFor(raider.name) == "J", "filtered results update on team rename")
+assert(C:Rename(1, "Team Jump", 4))
+check(decoration.team:GetText() == "|cffC399FFJ|r", "changing team color repaints an active search")
+C:Rename(1, "Zebedy")
+check(decoration.team:GetText() == "|cffC399FFZ|r", "filtered results preserve team color after renaming without a Team prefix")
 result:Click()
 check(search:GetText() == "Raider" and lookup.Results:IsShown() and lookup.Native.target,
     "combined install retains query and delegates physical clicks to the original roster row")
@@ -413,6 +445,15 @@ check(professions.active and not UI.active, "switching back closes the raid rost
 cf.RosterTab:Click()
 check(not professions.active and not professions.panel:IsShown(), "native roster tab closes the professions overlay")
 check(search:GetText() == "Raider" and lookup.Results:IsShown(), "profession editing leaves the original roster query intact")
+local statistics = ctx.addon.Statistics
+statistics.tab:Click()
+check(statistics.active and not UI.active and not professions.active and ForeverRaidRosterAPI.IsTeamsOpen(),
+    "statistics opens as the only overlay and suspends the native search click bridge")
+lookup.Native.pick.scripts.OnUpdate()
+check(not lookup.Native.pick:IsShown() and cf:GetDisplayMode() == COMMUNITIES_FRAME_DISPLAY_MODES.ROSTER,
+    "filtered roster picks cannot intercept statistics clicks or change native display mode")
+cf.RosterTab:Click()
+check(not statistics.active and not statistics.data and search:GetText() == "Raider", "native roster restores the prior search after closing statistics")
 cf:Hide()
 check(search:GetText() == "", "closing clears search state")
 check(decoration.name == nil and lookup.Results.members == nil, "closing clears shared-column targets and search references")

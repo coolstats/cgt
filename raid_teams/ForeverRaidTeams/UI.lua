@@ -30,7 +30,7 @@ local function action(parent, text, width, fn)
     b:SetScript("OnClick", function(self) sound(); fn(self) end)
     return b
 end
-local function blueAction(parent, text, width, fn)
+local function blueAction(parent, text, width, fn, withPlus)
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(width, 22)
     b:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -38,8 +38,9 @@ local function blueAction(parent, text, width, fn)
     local shine = b:CreateTexture(nil, "BORDER")
     shine:SetColorTexture(0.55, 0.8, 1, 0.16)
     shine:SetPoint("TOPLEFT", 3, -3); shine:SetPoint("TOPRIGHT", -3, -3); shine:SetHeight(7)
-    b.caption = label(b, text, "GameFontHighlightSmall")
-    b.plusLabel = label(b, "+", "GameFontHighlight")
+    local hasPlus = withPlus ~= false
+    b.caption = label(b, text, "GameFontHighlightSmall"); b.caption:SetJustifyH("CENTER")
+    b.plusLabel = label(b, hasPlus and "+" or "", "GameFontHighlight"); b.plusLabel:SetShown(hasPlus)
     local function paint()
         local enabled = b:IsEnabled()
         if not enabled then
@@ -55,7 +56,7 @@ local function blueAction(parent, text, width, fn)
         b.plusLabel:SetTextColor(enabled and 0.72 or 0.46, enabled and 0.9 or 0.53, enabled and 1 or 0.61)
         shine:SetAlpha(enabled and 1 or 0.3)
         local y = b.pressed and enabled and -1 or 0
-        b.caption:ClearAllPoints(); b.caption:SetPoint("CENTER", b, "CENTER", 5, y)
+        b.caption:ClearAllPoints(); b.caption:SetPoint("CENTER", b, "CENTER", hasPlus and 5 or 0, y)
         b.plusLabel:ClearAllPoints(); b.plusLabel:SetPoint("LEFT", 10, y)
     end
     b:SetScript("OnEnter", function() b.hovered = true; paint() end)
@@ -155,7 +156,7 @@ function UI:ArmoryURL(name, region, search)
     if name == "" then return nil end
     local base = "https://worldofwarcraft.blizzard.com/en-us/forever/" .. region .. "/armory/character"
     if search or name:find("[^A-Za-z0-9 ]") then return base .. "?q=" .. urlEncode(name) end
-    return base .. "/" .. urlEncode(name:lower():gsub("%s+", "-")) .. "/"
+    return base .. "/" .. urlEncode(name:lower():gsub("%s+", "-"))
 end
 local function classInfo(id) return id and C_CreatureInfo.GetClassInfo(id) end
 local function className(id)
@@ -269,6 +270,10 @@ function UI:Apply(field, value)
         return
     end
     if not C:CanEdit() then return end
+    if field == "offSpec" then
+        local ok, reason = C:SetOffSpec(d.name, d.classID, value)
+        self:Message(ok and "Off-spec saved" or reason); return
+    end
     if field == "classID" then classID, spec = value, 0
     elseif field == "spec" then
         spec = value
@@ -284,6 +289,19 @@ function UI:Move(group)
     local d = self.draft
     local ok, reason = C:SaveSlot(self.team, target, d.name, d.classID, d.role, d.spec)
     if ok then self:Edit(target) else self:Message(reason) end
+end
+function UI:RowMenu(row, slot)
+    local team, record = self.team, self:Record(slot)
+    if not record or not addon.Roster then return end
+    addon.Roster:Menu(row, record[3], function(root)
+        if C:CanEdit() then root:CreateButton("Remove from team", function()
+            if not C:CanEdit() then return end
+            if self.team ~= team or self:Record(slot) ~= record then self:Message("Assignment changed; open the menu again"); return end
+            if C:RemoveSlot(team, slot) then
+                sound(); self:CloseEditor(); self:Refresh(); self:Message("Removed " .. short(record[3]) .. " from this team")
+            end
+        end) end
+    end)
 end
 local function screenRect(frame)
     if not frame:IsVisible() then return nil end
@@ -546,6 +564,7 @@ function UI:RefreshArmoryLink()
     if f.url then f.edit:SetFocus(); f.edit:HighlightText() end
 end
 function UI:ShowArmory(name)
+    if addon.Schedule then addon.Schedule:Close() end
     if not self.active or not M.CleanText(name, 96) or name == "" then return end
     self.rowClickTarget = nil
     self:CancelDrag(); self:CloseGuest(); self:CloseClearConfirmation()
@@ -647,6 +666,7 @@ function UI:RefreshEngineers()
     self.engineers.count, self.engineers.missing = count, missing
 end
 function UI:RequestGuest()
+    if addon.Schedule then addon.Schedule:Close() end
     if not self.active or not C:CanEdit() then return end
     if not self:AssignmentSlot() then self:Message("This team is full (20/20)"); return end
     self:CancelDrag(); self:CloseArmory(); self:CloseClearConfirmation(); GameTooltip:Hide(); self.browser.search:ClearFocus()
@@ -836,8 +856,56 @@ function UI:CreateInspector()
     f.name:SetPoint("TOPLEFT", 12, -65)
     f.name:SetPoint("TOPRIGHT", -12, -65)
     f.name:SetHeight(18)
+    f.crown = CreateFrame("Button", nil, f, "BackdropTemplate")
+    f.crown:SetSize(22, 22); f.crown:SetPoint("LEFT", f.name, "RIGHT", 4, 0)
+    f.crown:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    f.crown.icon = f.crown:CreateTexture(nil, "ARTWORK"); f.crown.icon:SetSize(18, 18); f.crown.icon:SetPoint("CENTER")
+    f.crown.icon:SetDesaturated(true); f.crown.icon:SetVertexColor(0.3, 0.75, 1)
+    f.crown:SetScript("OnClick", function()
+        if not C:CanEdit() or self.drag or (self.ignoreClickUntil and GetTime() < self.ignoreClickUntil) then return end
+        local r = self.selectedSlot and self:Record(self.selectedSlot)
+        if not r then return end
+        local leader = C:TeamLeader(self.team)
+        local selected = leader and leader:lower() == r[3]:lower()
+        local ok, why = C:SetTeamLeader(self.team, not selected and r[3] or nil)
+        if ok then sound(); self:Message(selected and "Team raid leader cleared" or (short(r[3]) .. " is this team's raid leader"))
+        else self:Message(why) end
+    end)
+    f.crown:SetScript("OnEnter", function()
+        local r = self.selectedSlot and self:Record(self.selectedSlot); if not r then return end
+        GameTooltip:SetOwner(f.crown, "ANCHOR_TOP")
+        GameTooltip:AddLine("Raid Leader")
+        GameTooltip:AddLine(C:CanEdit() and (f.crown.selected and "Clear this person's team raid leader assignment." or "Promote this person to team raid leader.") or "Officers and the guild master can change this assignment.", 1, 1, 1, true)
+        GameTooltip:AddLine("One raid leader per team. This is the saved roster designation.", 0.7, 0.7, 0.7, true); GameTooltip:Show()
+    end)
+    f.crown:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    f.assist = CreateFrame("Button", nil, f, "BackdropTemplate")
+    f.assist:SetSize(22, 22); f.assist:SetPoint("TOP", f.crown, "BOTTOM", 0, -4)
+    f.assist:SetBackdrop({bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1})
+    f.assist.icon = f.assist:CreateTexture(nil, "ARTWORK"); f.assist.icon:SetSize(18, 18); f.assist.icon:SetPoint("CENTER")
+    f.assist.icon:SetTexture("Interface\\Icons\\Ability_Warrior_CommandingShout")
+    f.assist:SetScript("OnClick", function()
+        if not C:CanEdit() or self.drag or (self.ignoreClickUntil and GetTime() < self.ignoreClickUntil) then return end
+        local r = self.selectedSlot and self:Record(self.selectedSlot); if not r then return end
+        local selected = C:TeamAssistant(self.team, r[3])
+        local ok, why = C:SetTeamAssistant(self.team, r[3], not selected)
+        if ok then
+            sound(); addon.Assisting:Select(self.team)
+            self:Message(selected and "Saved assist cleared / existing raid assist kept" or (short(r[3]) .. " assigned assist / raid leader applies automatically"))
+        else self:Message(why) end
+    end)
+    f.assist:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(f.assist, "ANCHOR_TOP")
+        GameTooltip:AddLine(f.assist.selected and "Team assistant / assigned" or "Assign team assistant")
+        GameTooltip:AddLine(C:CanEdit() and "Click to toggle. Multiple assistants can be assigned." or "Officers and the guild master can change this assignment.", 1, 1, 1, true)
+        GameTooltip:AddLine("The actual raid leader's addon grants assist for the selected team, including later joins. Waits during combat.", 0.6, 0.8, 1, true)
+        GameTooltip:AddLine("Your client: " .. addon.Assisting.status, 0.6, 0.8, 1, true)
+        GameTooltip:AddLine("Clearing the saved assignment keeps existing raid assist. Manual demotions are respected until the player rejoins or you select another team.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    f.assist:SetScript("OnLeave", function() GameTooltip:Hide() end)
     f.context = label(f, "", "GameFontDisableSmall")
-    f.context:SetPoint("TOPLEFT", 12, -84)
+    f.context:SetPoint("TOPLEFT", 52, -84); f.context:SetWidth(145)
     f.details = {}
     for i = 1, 3 do
         local index = i
@@ -862,7 +930,7 @@ function UI:CreateInspector()
             b.rim:SetColorTexture(0.6, 0.8, 1, 1)
             GameTooltip:SetOwner(b, "ANCHOR_TOP")
             if index == 3 then
-                GameTooltip:AddLine(short(r[3]) .. " / Armory")
+                GameTooltip:AddLine("Armory")
                 GameTooltip:AddLine("Click to copy the official armory link.", 1, 1, 1)
             else
                 local p = C:ProfessionFor(r[3])
@@ -922,22 +990,31 @@ function UI:CreateInspector()
         for _, b in ipairs(self.buttons) do b:SetEnabled(enabled) end
         self.clear:SetEnabled(enabled)
     end
-    field("Spec", 204)
-    f.spec = dropdown(f, function()
-        local choices = {{0, "Spec not set"}}
-        for i, text in ipairs(M.specs[self.draft and self.draft.classID] or {}) do choices[#choices + 1] = {i, text} end
-        return choices
-    end, function() return self.draft and self.draft.spec end, function(v) self:Apply("spec", v) end)
-    f.move = dropdown(f, function()
-        local choices = {}
-        for i = 1, M.GROUPS do choices[#choices + 1] = {i, "Group " .. i .. (self:FindEmpty(i) and "" or " (full)")} end
-        return choices
-    end, function() return nil end, function(v) self:Move(v) end)
-    f.move:SetDefaultText("Move to group...")
-    f.auto = action(f, "Use player spec", 170, function() self:UseReport() end)
-    f.remove = action(f, "Remove player", 170, function()
-        if self.draft and C:RemoveSlot(self.team, self.draft.slot) then self:CloseEditor(); self:Refresh() end
-    end)
+    for _, entry in ipairs({{"MS", "spec", 204}, {"OS", "offSpec", 247}}) do
+        local title, property = entry[1], entry[2]
+        field(title, entry[3])
+        local chooser = CreateFrame("Frame", nil, f); f[property] = chooser; chooser.buttons = {}
+        for i = 1, 3 do
+            local spec = i
+            local b = flat(chooser, "", function()
+                local d = self.draft; if not d or not C:CanEdit() then return end
+                self:Apply(property, d[property] == spec and 0 or spec)
+            end)
+            b.icon = b:CreateTexture(nil, "ARTWORK"); b.icon:SetPoint("TOPLEFT", 3, -3); b.icon:SetPoint("BOTTOMRIGHT", -3, 3)
+            b.selected = b:CreateTexture(nil, "OVERLAY"); b.selected:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+            b.selected:SetBlendMode("ADD"); b.selected:SetSize(42, 42); b.selected:SetPoint("CENTER"); b.selected:Hide()
+            if property == "offSpec" then b.fill:SetColorTexture(0.15, 0.6, 1, 0.28); b.selected:SetVertexColor(0.3, 0.75, 1) end
+            b:SetScript("OnEnter", function()
+                local d = self.draft; if not d then return end
+                GameTooltip:SetOwner(b, "ANCHOR_TOP")
+                GameTooltip:AddLine((property == "spec" and "Main spec / " or "Off-spec / ") .. specName(d.classID, spec))
+                GameTooltip:AddLine(C:CanEdit() and (d[property] == spec and "Click to clear." or "Click to select.") or "Officers and the guild master can edit this spec.", 1, 1, 1, true)
+                GameTooltip:Show()
+            end)
+            b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            chooser.buttons[i] = b
+        end
+    end
     f:Hide()
 end
 function UI:Layout()
@@ -945,23 +1022,26 @@ function UI:Layout()
     local width, height = self.panel:GetWidth(), self.panel:GetHeight()
     if width < 500 or height < 325 then return end
     local side = math.max(190, math.min(225, math.floor(width * 0.30)))
-    local boardWidth, bodyHeight = width - side - 34, height - 108
+    local boardWidth, bodyHeight = width - side - 34, height - 121
     local col, groupHeight = (boardWidth - 8) / 2, (bodyHeight - 8) / 2
     local rowHeight = (groupHeight - 28) / 5
+    local _, leaderSlot = C:TeamLeader(self.team)
     for group, g in ipairs(self.groups) do
         g:ClearAllPoints()
-        g:SetPoint("TOPLEFT", 12 + ((group - 1) % 2) * (col + 8), -77 - math.floor((group - 1) / 2) * (groupHeight + 8))
+        g:SetPoint("TOPLEFT", 12 + ((group - 1) % 2) * (col + 8), -90 - math.floor((group - 1) / 2) * (groupHeight + 8))
         g:SetSize(col, groupHeight)
         for i = 1, 5 do
-            local row = self.rows[(group - 1) * 5 + i]
+            local slot = (group - 1) * 5 + i
+            local row = self.rows[slot]
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", 4, -24 - (i - 1) * rowHeight)
             row:SetSize(col - 8, rowHeight - 1)
             row.icon:SetSize(math.min(18, rowHeight - 4), math.min(18, rowHeight - 4))
             row.spec:SetShown(rowHeight >= 26 and row.occupied)
             row.name:ClearAllPoints()
-            local record = self:Record((group - 1) * 5 + i)
+            local record = self:Record(slot)
             local nameRight = record and not C:Resolve(record[3]) and -62 or -28
+            if slot == leaderSlot or (record and C:TeamAssistant(self.team, record[3])) then nameRight = nameRight - 16 end
             local nameLeft = record and 38 or 26
             if rowHeight >= 26 then
                 row.name:SetPoint("TOPLEFT", row, "TOPLEFT", nameLeft, -2)
@@ -975,7 +1055,7 @@ function UI:Layout()
     end
     for _, f in ipairs({self.browser, self.inspector}) do
         f:ClearAllPoints()
-        f:SetPoint("TOPRIGHT", -12, -77)
+        f:SetPoint("TOPRIGHT", -12, -90)
         f:SetSize(side, bodyHeight)
     end
     local b = self.browser
@@ -988,14 +1068,16 @@ function UI:Layout()
     -- Inspector uses a compact two-column form at short native window sizes.
     local f = self.inspector
     local compact, tiny = bodyHeight < 405, bodyHeight < 265
-    local positions = compact and {{f.class, tiny and 82 or 130}, {f.role, tiny and 108 or 156},
-        {f.spec, tiny and 134 or 182}, {f.move, 254}}
-        or {{f.class, 164}, {f.role, 211}, {f.spec, 258}, {f.move, 295}}
+    local tight = bodyHeight < 218
+    local positions = compact and {{f.class, tiny and (tight and 68 or 82) or 130}, {f.role, tiny and (tight and 94 or 108) or 156},
+        {f.spec, tiny and (tight and 120 or 134) or 188}, {f.offSpec, tiny and (tight and 152 or 170) or 230}}
+        or {{f.class, 164}, {f.role, 211}, {f.spec, 258}, {f.offSpec, 305}}
     f.title:SetShown(not tiny)
     f.back:ClearAllPoints(); f.back:SetPoint("TOPLEFT", 4, tiny and -4 or -30); f.back:SetPoint("TOPRIGHT", -4, tiny and -4 or -30)
-    f.name:ClearAllPoints(); f.name:SetPoint("TOPLEFT", 12, tiny and -26 or -54); f.name:SetPoint("TOPRIGHT", -12, tiny and -26 or -54)
+    f.name:ClearAllPoints(); f.name:SetPoint("TOP", f, "TOP", 0, tiny and -26 or -54); f.name:SetWidth(side - 72)
     f.context:SetShown(not compact)
-    local diameter, top = tiny and 24 or 32, tiny and 50 or (compact and 88 or 106)
+    f.context:SetWidth(side - 92)
+    local diameter, top = tiny and (tight and 20 or 24) or 32, tiny and (tight and 44 or 50) or (compact and 88 or 106)
     for i, b in ipairs(f.details) do
         b:ClearAllPoints(); b:SetSize(diameter, diameter)
         b:SetPoint("TOP", f, "TOP", (i - 2) * math.floor(side / 4), -top)
@@ -1003,7 +1085,7 @@ function UI:Layout()
     -- Form labels follow the same responsive positions as their controls.
     for _, item in ipairs(positions) do
         item[1]:ClearAllPoints()
-        local inline = compact and item[1] ~= f.move
+        local inline = compact
         item[1]:SetPoint("TOPLEFT", inline and 52 or 10, -item[2])
         item[1]:SetSize(side - (inline and 62 or 20), compact and 22 or 24)
     end
@@ -1011,29 +1093,19 @@ function UI:Layout()
         l:ClearAllPoints()
         l:SetPoint("TOPLEFT", 12, -(positions[index][2] + (compact and 5 or -13)))
     end
-    f.auto:ClearAllPoints()
-    f.remove:ClearAllPoints()
-    f.auto:SetPoint("BOTTOMLEFT", 10, 36)
-    f.auto:SetWidth(side - 20)
-    if compact then
-        f.move:ClearAllPoints()
-        f.move:SetPoint("BOTTOMLEFT", 10, 10)
-        f.move:SetSize((side - 24) / 2, 22)
-        f.move:SetDefaultText("Move...")
-        f.remove:SetPoint("BOTTOMRIGHT", -10, 10)
-        f.remove:SetWidth((side - 24) / 2)
-        f.remove:SetText("Remove")
-    else
-        f.move:SetDefaultText("Move to group...")
-        f.remove:SetPoint("BOTTOMLEFT", 10, 10)
-        f.remove:SetWidth(side - 20)
-        f.remove:SetText("Remove player")
+    for _, chooser in ipairs({f.spec, f.offSpec}) do
+        chooser:SetHeight(30)
+        for i, button in ipairs(chooser.buttons) do
+            button:ClearAllPoints(); button:SetSize(30, 30); button:SetPoint("LEFT", (i - 1) * 38, 0)
+        end
     end
     local teamWidth = (width - 24) / 4
     for i, tab in ipairs(self.teamButtons) do
         tab:ClearAllPoints()
         tab:SetPoint("TOPLEFT", 12 + (i - 1) * teamWidth, -37)
-        tab:SetSize(teamWidth, 29)
+        tab:SetSize(teamWidth, 42)
+        tab.text:ClearAllPoints(); tab.text:SetPoint("TOPLEFT", 8, -5); tab.text:SetPoint("TOPRIGHT", -8, -5); tab.text:SetHeight(12)
+        tab.schedule:SetWidth(teamWidth - 16)
     end
 end
 function UI:RaisePanel()
@@ -1098,6 +1170,7 @@ function UI:CloseTeams()
     end
 end
 function UI:OpenTeams()
+    if addon.Statistics and addon.Statistics.active then addon.Statistics:Close() end
     if addon.Professions and addon.Professions.active then addon.Professions:Close() end
     if self.active then return end
     local frame = CommunitiesFrame
@@ -1111,6 +1184,7 @@ function UI:OpenTeams()
     self.nativeClub = frame:GetSelectedClubId()
     GameTooltip:Hide()
     self.panel:Show()
+    addon.Assisting:Select(self.team)
     self:Refresh()
 end
 function UI:Refresh()
@@ -1122,6 +1196,12 @@ function UI:Refresh()
     self:Layout()
     local editable = C:CanEdit()
     if not editable then self:CancelDrag() end
+    local editor = self.renameBox
+    if editor and editor:IsShown() and (not editable or editor.db ~= C.db or editor.team ~= self.team
+        or editor.author ~= C.me.guid or editor.original ~= C.db.records[self.team * 100]) then editor:Hide() end
+    local schedule = addon.Schedule
+    if schedule and schedule.team and (not editable or schedule.db ~= C.db or schedule.guild ~= C.guild
+        or schedule.team ~= self.team or schedule.author ~= C.me.guid) then schedule:Close() end
     local guest = self.guestDialog
     if guest and guest:IsShown() and (not editable or guest.db ~= C.db or guest.guild ~= C.guild
         or guest.team ~= self.team or guest.author ~= C.me.guid) then self:CloseGuest() end
@@ -1133,7 +1213,9 @@ function UI:Refresh()
     if not C.db then
         self:CloseEditor(); self:ClearCandidates(); self.panel:Hide(); return
     end
+    local activeColor = M.TeamColor(C.db, self.team)
     self.title:SetText(M.TeamName(C.db, self.team))
+    self.title:SetTextColor(activeColor.r, activeColor.g, activeColor.b)
     self:RefreshPresence()
     local count, roles, duplicates = M.Count(C.db, self.team, function(name) return C:RoleFor(name) end)
     self:RefreshEngineers()
@@ -1143,7 +1225,11 @@ function UI:Refresh()
         self.engineers.count, duplicates > 0 and " / duplicate" or ""))
     for i, tab in ipairs(self.teamButtons) do
         tab.text:SetText(M.TeamName(C.db, i))
-        tab.text:SetTextColor(i == self.team and 1 or 0.75, i == self.team and 0.82 or 0.75, i == self.team and 0.35 or 0.75)
+        tab.schedule:SetText(M.ScheduleText(C.db, i))
+        local color = M.TeamColor(C.db, i)
+        tab.text:SetTextColor(color.r, color.g, color.b)
+        tab.fill:SetColorTexture(color.r, color.g, color.b, 0.12)
+        tab.line:SetColorTexture(color.r, color.g, color.b, 1)
         tab.fill:SetShown(i == self.team)
         tab.line:SetShown(i == self.team)
     end
@@ -1154,9 +1240,12 @@ function UI:Refresh()
         g.header.text:SetText("GROUP " .. group)
         g.header.fill:SetShown(group == self.selectedGroup)
     end
+    local teamLeader, leaderSlot = C:TeamLeader(self.team)
     for slot, row in ipairs(self.rows) do
         local r = self:Record(slot)
         row.occupied = r ~= nil
+        row.crown:SetShown(r ~= nil and (slot == leaderSlot or C:TeamAssistant(self.team, r[3])))
+        row.crown:SetTexture(slot == leaderSlot and "Interface\\GroupFrame\\UI-Group-LeaderIcon" or "Interface\\GroupFrame\\UI-Group-AssistantIcon")
         row.selection:SetShown(slot == self.selectedSlot)
         if r then
             row.name:SetText(short(r[3])); row.name:SetTextColor(classColor(r[4]))
@@ -1174,32 +1263,48 @@ function UI:Refresh()
     end
     self:RefreshPresenceIcons()
     self.rename:SetEnabled(editable)
+    self.scheduleButton:SetEnabled(editable)
     self.autoGroups:SetEnabled((editable and count > 0) or addon.Grouping.run ~= nil)
     self.clearRoster:SetEnabled(editable and count > 0)
     self.invite:SetEnabled(editable or addon.Inviter.run ~= nil)
     local r = self.selectedSlot and self:Record(self.selectedSlot)
     if r then
-        self.draft = {slot = self.selectedSlot, name = r[3], classID = r[4], role = C:RoleFor(r[3]), spec = r[6]}
+        self.draft = {slot = self.selectedSlot, name = r[3], classID = r[4], role = C:RoleFor(r[3]), spec = r[6], offSpec = C:OffSpecFor(r[3], r[4])}
         local f = self.inspector
         self.browser:Hide(); self:ClearCandidates(); f:Show()
         f.name:SetText(short(r[3]) .. (not C:Resolve(r[3]) and " (Guest)" or "")); f.name:SetTextColor(classColor(r[4]))
+        local selectedLeader = teamLeader ~= nil and teamLeader:lower() == r[3]:lower()
+        f.crown.selected = selectedLeader; f.crown:SetEnabled(editable); f.crown:SetAlpha(editable and 1 or 0.65)
+        f.crown.icon:SetTexture(selectedLeader and "Interface\\GroupFrame\\UI-Group-LeaderIcon" or "Interface\\GroupFrame\\UI-Group-AssistantIcon")
+        f.crown.icon:SetAlpha(selectedLeader and 1 or 0.55)
+        f.crown:SetBackdropColor(0.04, selectedLeader and 0.2 or 0.12, selectedLeader and 0.34 or 0.23, 1)
+        f.crown:SetBackdropBorderColor(selectedLeader and 0.2 or 0.15, selectedLeader and 0.7 or 0.4, selectedLeader and 1 or 0.65, 1)
+        local selectedAssist = C:TeamAssistant(self.team, r[3])
+        f.assist.selected = selectedAssist; f.assist:SetEnabled(editable); f.assist:SetAlpha(editable and 1 or 0.65)
+        f.assist.icon:SetAlpha(selectedAssist and 1 or 0.6)
+        f.assist:SetBackdropColor(0.04, selectedAssist and 0.2 or 0.12, selectedAssist and 0.34 or 0.23, 1)
+        f.assist:SetBackdropBorderColor(selectedAssist and 0.2 or 0.15, selectedAssist and 0.7 or 0.4, selectedAssist and 1 or 0.65, 1)
         f.context:SetText("Group " .. math.ceil(self.selectedSlot / 5) .. " / " .. (editable and "Changes save immediately" or "View only"))
         self:RefreshPlayerDetails(r[3])
-        f.class:SetDefaultText(className(r[4])); f.spec:SetDefaultText(specName(r[4], r[6]))
+        f.class:SetDefaultText(className(r[4]))
+        for _, property in ipairs({"spec", "offSpec"}) do
+            for index, button in ipairs(f[property].buttons) do
+                button.icon:SetTexture(M.SpecIcon(r[4], index))
+                button.fill:SetShown(self.draft[property] == index); button.selected:SetShown(self.draft[property] == index)
+                button:SetEnabled(editable); button:SetAlpha(editable and 1 or 0.6)
+            end
+        end
         for i, b in ipairs(f.role.buttons) do b.fill:SetShown(i == self.draft.role) end
-        for _, b in ipairs({f.class, f.spec, f.move, f.auto, f.remove}) do b:SetEnabled(editable) end
+        f.class:SetEnabled(editable)
         local member = C:Resolve(r[3])
         f.role:SetEnabled(member and M.CanSetRole(C.me, member.guid) or (not member and editable))
-        f.auto:SetEnabled(editable and member ~= nil)
-        f.class:GenerateMenu(); f.spec:GenerateMenu()
+        f.class:GenerateMenu()
     else
         self.draft, self.autoRequest = nil, nil
         self:RefreshPlayerDetails(nil)
         self.inspector:Hide(); self.browser:Show(); self:Candidates()
     end
-    local nextSlot = editable and self:AssignmentSlot()
-    self.status:SetText(self.notice or (editable and (nextSlot and ("Click a guild member to add to Group " .. math.ceil(nextSlot / 5))
-        or "This team is full (20/20)") or "View only / officers manage teams"))
+    self.status:SetText(self.notice or "")
     if self.autoRequest then
         if not editable then self.autoRequest = nil
         else
@@ -1221,6 +1326,7 @@ function UI:CloseClearConfirmation()
     f.message:SetText(""); f:Hide()
 end
 function UI:RequestClearRoster()
+    if addon.Schedule then addon.Schedule:Close() end
     if not self.active or not C:CanEdit() or M.Count(C.db, self.team) == 0 then return end
     self:CancelDrag(); GameTooltip:Hide()
     self:CloseGuest()
@@ -1257,25 +1363,63 @@ function UI:RequestClearRoster()
     f:Show()
 end
 function UI:Rename()
-    if not C:CanEdit() then return end
-    self:CloseArmory()
+    if not self.active or not C:CanEdit() then return end
+    if addon.Schedule then addon.Schedule:Close() end
+    self:CloseArmory(); self:CloseGuest(); self:CloseClearConfirmation()
+    self.browser.search:ClearFocus()
     if not self.renameBox then
         local f = CreateFrame("Frame", nil, self.panel, "BackdropTemplate")
         self.renameBox = f
-        f:SetSize(310, 104); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG"); f:EnableMouse(true); background(f)
-        label(f, "Team name", "GameFontNormal"):SetPoint("TOPLEFT", 16, -12)
+        f:Hide(); f:SetSize(310, 202); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG"); f:EnableMouse(true); background(f)
+        label(f, "Team name", "GameFontNormal"):SetPoint("TOPLEFT", 16, -14)
         f.edit = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
         f.edit:SetSize(274, 24); f.edit:SetPoint("TOPLEFT", 20, -32); f.edit:SetAutoFocus(false); f.edit:SetMaxLetters(32)
-        local function save()
-            local ok, reason = C:Rename(self.team, f.edit:GetText())
-            if ok then f:Hide(); f.edit:ClearFocus() else self:Message(reason) end
+        label(f, "Team color", "GameFontNormal"):SetPoint("TOPLEFT", 16, -68)
+        f.colorName = label(f, "", "GameFontHighlightSmall")
+        f.colorName:SetPoint("TOPRIGHT", -16, -69)
+        f.swatches = {}
+        local function selectColor(color)
+            f.colorID = color.id
+            f.colorName:SetText(color.name)
+            f.colorName:SetTextColor(color.r, color.g, color.b)
+            f.edit:SetTextColor(color.r, color.g, color.b)
+            for i, button in ipairs(f.swatches) do button.check:SetShown(i == color.id) end
         end
+        f.selectColor = selectColor
+        for i, color in ipairs(M.teamColors) do
+            local swatch = CreateFrame("Button", nil, f)
+            swatch:SetSize(26, 26); swatch:SetPoint("TOPLEFT", 16 + (i - 1) % 8 * 36, -90 - math.floor((i - 1) / 8) * 32)
+            shade(swatch, color.r, color.g, color.b, 1)
+            swatch.check = swatch:CreateTexture(nil, "ARTWORK")
+            swatch.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+            swatch.check:SetVertexColor(0.06, 0.06, 0.06); swatch.check:SetAllPoints()
+            shade(swatch, 1, 1, 1, 0.18, "HIGHLIGHT")
+            swatch:SetScript("OnClick", function() sound(); selectColor(color) end)
+            swatch:SetScript("OnEnter", function()
+                GameTooltip:SetOwner(swatch, "ANCHOR_TOP"); GameTooltip:AddLine(color.name, color.r, color.g, color.b); GameTooltip:Show()
+            end)
+            swatch:SetScript("OnLeave", function() GameTooltip:Hide() end)
+            f.swatches[i] = swatch
+        end
+        local function save()
+            if not f:IsVisible() or not self.active or not C:CanEdit() or f.author ~= C.me.guid or f.db ~= C.db
+                or f.team ~= self.team or f.original ~= C.db.records[self.team * 100] then f:Hide(); return end
+            local ok, reason = C:Rename(f.team, f.edit:GetText(), f.colorID)
+            if ok then f:Hide() else self:Message(reason) end
+        end
+        f:SetScript("OnHide", function()
+            f.db, f.author, f.team, f.original = nil, nil, nil, nil
+            f.edit:ClearFocus(); f.edit:SetText(""); GameTooltip:Hide()
+        end)
         f.edit:SetScript("OnEnterPressed", save)
-        f.edit:SetScript("OnEscapePressed", function() f:Hide(); f.edit:ClearFocus() end)
-        action(f, "Save", 134, save):SetPoint("BOTTOMLEFT", 16, 12)
-        action(f, "Cancel", 134, function() f:Hide(); f.edit:ClearFocus() end):SetPoint("BOTTOMRIGHT", -16, 12)
+        f.edit:SetScript("OnEscapePressed", function() f:Hide() end)
+        f.save = action(f, "Save", 134, save); f.save:SetPoint("BOTTOMLEFT", 16, 12)
+        f.cancel = action(f, "Cancel", 134, function() f:Hide() end); f.cancel:SetPoint("BOTTOMRIGHT", -16, 12)
     end
-    self.renameBox.edit:SetText(M.TeamName(C.db, self.team)); self.renameBox:Show(); self.renameBox.edit:SetFocus()
+    local f = self.renameBox
+    f.db, f.author, f.team, f.original = C.db, C.me.guid, self.team, C.db.records[self.team * 100]
+    f.selectColor(M.TeamColor(C.db, self.team))
+    f.edit:SetText(M.TeamName(C.db, self.team)); f:Show(); f.edit:SetFocus()
 end
 function UI:Install()
     if self.panel or not CommunitiesFrame or not CommunitiesFrame.MemberList then return end
@@ -1300,8 +1444,8 @@ function UI:Install()
     self.title:SetPoint("TOPLEFT", 14, -12)
     self.title:SetWidth(120)
     self.summary = label(p, "", "GameFontDisableSmall")
-    self.rename = action(p, "Rename", 65, function() self:Rename() end)
-    self.rename:SetPoint("TOPRIGHT", -84, -9)
+    self.rename = action(p, "Edit team", 76, function() self:Rename() end)
+    self.rename:SetPoint("TOPRIGHT", -44, -9)
     self.summary:SetPoint("LEFT", self.title, "RIGHT", 12, 0)
     self.invite = action(p, "Invite team", 100, function()
         if addon.Inviter.run then addon.Inviter:Stop("Invites cancelled"); addon.Grouping:Stop()
@@ -1314,7 +1458,7 @@ function UI:Install()
             end
         end
     end)
-    self.invite:SetPoint("TOPRIGHT", -157, -9)
+    self.invite:SetPoint("RIGHT", self.rename, "LEFT", -8, 0)
     self.summary:SetPoint("RIGHT", self.invite, "LEFT", -12, 0)
     self.engineers = CreateFrame("Frame", nil, p)
     self.engineers:SetAllPoints(self.summary); self.engineers:EnableMouse(true)
@@ -1339,32 +1483,45 @@ function UI:Install()
         self.invite:SetText(addon.Inviter.run and "Cancel invites" or "Invite team")
         self:Message(text)
     end
-    self.syncButton = action(p, "Sync", 64, function()
-        if C.sync then C.sync:Hello(true); self:Message("Sync requested") end
+    self.scheduleButton = action(p, "", 24, function()
+        if addon.Schedule then addon.Schedule:Open(self.team) end
     end)
-    self.syncButton:SetPoint("TOPRIGHT", -12, -9)
-    self.syncButton:SetScript("OnEnter", function(button)
+    self.scheduleButton:SetPoint("TOPRIGHT", -12, -8); self.scheduleButton:SetHeight(24)
+    local clock = self.scheduleButton:CreateTexture(nil, "ARTWORK")
+    clock:SetTexture("Interface\\Icons\\INV_Misc_PocketWatch_01"); clock:SetSize(18, 18); clock:SetPoint("CENTER")
+    self.scheduleButton:SetScript("OnEnter", function(button)
         GameTooltip:SetOwner(button, "ANCHOR_TOP")
-        GameTooltip:AddLine("Guild roster sync")
-        GameTooltip:AddLine(C.status, 1, 1, 1)
+        GameTooltip:AddLine("Raid day and time")
+        GameTooltip:AddLine(M.ScheduleText(C.db, self.team), 1, 1, 1)
+        GameTooltip:AddLine("All raid times are CET (UTC+1).", 0.7, 0.7, 0.7)
+        GameTooltip:AddLine("Officers can edit. Rosters synchronize automatically.", 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)
-    self.syncButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    self.scheduleButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
     for team = 1, M.TEAMS do
         local selected = team
         local b = flat(p, "Team " .. team, function()
             self:CancelDrag()
             self:CloseGuest()
             self:CloseArmory()
+            if addon.Attendance then addon.Attendance:Close() end
+            if addon.Schedule then addon.Schedule:Close() end
             addon.Grouping:Stop("Auto groups off / team changed")
             self.rowClickTarget = nil
             self:CloseClearConfirmation()
             self:CloseEditor(); self:ClearCandidates()
             if self.renameBox then self.renameBox:Hide(); self.renameBox.edit:ClearFocus() end
             self.team, self.offset, self.notice = selected, 0, nil
+            addon.Assisting:Select(selected)
             self:Refresh()
         end)
         b.line = b:CreateTexture(nil, "ARTWORK"); b.line:SetColorTexture(1, 0.78, 0.25, 1)
+        b.schedule = label(b, "Raid time not set", "GameFontDisableSmall"); b.schedule:SetPoint("TOPLEFT", 8, -22)
+        b:SetScript("OnEnter", function()
+            GameTooltip:SetOwner(b, "ANCHOR_TOP"); GameTooltip:AddLine(M.TeamName(C.db, selected))
+            GameTooltip:AddLine(M.ScheduleText(C.db, selected), 1, 1, 1); GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         b.line:SetPoint("BOTTOMLEFT", 4, 0); b.line:SetPoint("BOTTOMRIGHT", -4, 0); b.line:SetHeight(2)
         self.teamButtons[team] = b
     end
@@ -1388,6 +1545,8 @@ function UI:Install()
             row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetTexture("Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes")
             row.icon:SetPoint("LEFT", 16, 0)
             row.role = row:CreateTexture(nil, "ARTWORK"); row.role:SetPoint("RIGHT", -4, 0); row.role:SetSize(18, 18)
+            row.crown = row:CreateTexture(nil, "ARTWORK"); row.crown:SetTexture("Interface\\GroupFrame\\UI-Group-LeaderIcon")
+            row.crown:SetSize(12, 12); row.crown:SetPoint("RIGHT", row.role, "LEFT", -2, 0); row.crown:Hide()
             row.name = label(row, "")
             row.online = presenceDot(row)
             row.external = externalTag(row, row.name)
@@ -1407,8 +1566,7 @@ function UI:Install()
             row:SetScript("OnClick", function(_, button)
                 if self.drag or (self.ignoreClickUntil and GetTime() < self.ignoreClickUntil) then return end
                 if button == "RightButton" and addon.Roster then
-                    local record = self:Record(slot)
-                    if record then addon.Roster:Menu(row, record[3]) end
+                    self:RowMenu(row, slot)
                     return
                 end
                 sound(); self:Edit(slot)
@@ -1434,6 +1592,13 @@ function UI:Install()
                 GameTooltip:AddLine(r and r[3] or "Empty position")
                 if r then GameTooltip:AddLine(presenceStyle(self:PlayerOnline(r[3]))) end
                 if r and not C:Resolve(r[3]) then GameTooltip:AddLine("Guest / outside the guild", 0.7, 0.7, 0.7) end
+                local leader = r and C:TeamLeader(self.team)
+                if r and leader and leader:lower() == r[3]:lower() then GameTooltip:AddLine("Team raid leader", 1, 0.82, 0.3) end
+                if r and C:TeamAssistant(self.team, r[3]) then GameTooltip:AddLine("Raid assistant", 0.5, 0.8, 1) end
+                if r then
+                    local offSpec = C:OffSpecFor(r[3], r[4])
+                    if offSpec > 0 then GameTooltip:AddLine("OS: " .. specName(r[4], offSpec), 0.5, 0.8, 1) end
+                end
                 local role = r and C:RoleFor(r[3]) or 0
                 GameTooltip:AddLine(r and (className(r[4]) .. " / " .. specName(r[4], r[6]) .. " / " .. (role == 3 and "DPS" or M.roles[role + 1]))
                     or (C:CanEdit() and "Click, then choose a guild member" or "Unassigned"), 1, 1, 1)
@@ -1457,12 +1622,25 @@ function UI:Install()
         else local ok, why = addon.Grouping:Start(self.team); if not ok then self:Message(why) end end
     end)
     self.autoGroups:SetPoint("BOTTOMLEFT", 12, 6)
+    self.autoGroups:GetFontString():SetJustifyH("CENTER")
+    self.leaderTools = blueAction(p, "Raid tools", 110, function()
+        if addon.RaidLeader then addon.RaidLeader:Open() end
+    end, false)
+    self.leaderTools:SetPoint("LEFT", self.autoGroups, "RIGHT", 10, 0)
+    self.leaderTools:HookScript("OnEnter", function()
+        GameTooltip:SetOwner(self.leaderTools, "ANCHOR_TOP"); GameTooltip:AddLine("Raid tools")
+        GameTooltip:AddLine("Ready check, pull timer and public or private consumable checks.", 1, 1, 1)
+        GameTooltip:AddLine("Party or raid tools  /cgtrl     Consumable log  /cgtparty", 0.7, 0.7, 0.7); GameTooltip:Show()
+    end)
+    self.leaderTools:HookScript("OnLeave", function() GameTooltip:Hide() end)
     self.autoGroups:SetScript("OnEnter", function(button)
         GameTooltip:SetOwner(button, "ANCHOR_TOP"); GameTooltip:AddLine("Match the saved team's raid groups")
         GameTooltip:AddLine("Raid leader/assistant only. Pauses during combat.", 1, 1, 1)
         GameTooltip:AddLine("Enable on one controlling client at a time.", 1, 1, 1)
         GameTooltip:AddLine("Stops when this tab closes or you change teams.", 1, 1, 1)
-        GameTooltip:AddLine(addon.Grouping.status, 1, 1, 1, true); GameTooltip:Show()
+        GameTooltip:AddLine(addon.Grouping.status, 1, 1, 1, true)
+        GameTooltip:AddLine("Saved assists: " .. addon.Assisting.status, 0.6, 0.8, 1, true)
+        GameTooltip:AddLine("/cgtassist shows status; /cgtassist apply reapplies saved assists.", 0.7, 0.7, 0.7, true); GameTooltip:Show()
     end)
     self.autoGroups:SetScript("OnLeave", function() GameTooltip:Hide() end)
     addon.Grouping.changed = function(message)
@@ -1470,8 +1648,18 @@ function UI:Install()
     end
     self.clearRoster = action(p, "Clear roster", 105, function() self:RequestClearRoster() end)
     self.clearRoster:SetPoint("BOTTOMRIGHT", -12, 6)
+    self.attendanceButton = blueAction(p, "Attendance", 90, function()
+        if addon.Attendance then addon.Attendance:Open(self.team) end
+    end, false)
+    self.attendanceButton:SetPoint("LEFT", self.leaderTools, "RIGHT", 10, 0)
+    self.attendanceButton:HookScript("OnEnter", function()
+        GameTooltip:SetOwner(self.attendanceButton, "ANCHOR_TOP"); GameTooltip:AddLine("Attendance")
+        GameTooltip:AddLine("View this team's raid history, player attendance and rates.", 1, 1, 1, true); GameTooltip:Show()
+    end)
+    self.attendanceButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
     self.status = label(p, "", "GameFontDisableSmall")
-    self.status:SetPoint("BOTTOMLEFT", 129, 12); self.status:SetPoint("BOTTOMRIGHT", -129, 12); self.status:SetHeight(12)
+    self.status:SetPoint("LEFT", self.attendanceButton, "RIGHT", 12, 0)
+    self.status:SetPoint("RIGHT", self.clearRoster, "LEFT", -12, 0); self.status:SetHeight(12)
     -- Use Blizzard's tab, including its border, checked highlight and sound.
     local tab = CreateFrame("CheckButton", nil, frame, "CommunitiesFrameTabTemplate")
     self.tab = tab
@@ -1515,6 +1703,8 @@ function UI:Install()
         self:RaisePanel(); self:Refresh(); if C.sync then C.sync:Hello(false) end
     end)
     p:SetScript("OnHide", function()
+        if addon.Attendance then addon.Attendance:Close() end
+        if addon.Schedule then addon.Schedule:Close() end
         self.presenceEvents:UnregisterAllEvents(); self.livePresence = nil
         self:CloseArmory()
         self:CloseGuest()
@@ -1539,3 +1729,9 @@ loader:SetScript("OnEvent", function()
     if UI.panel then loader:UnregisterAllEvents(); loader:SetScript("OnEvent", nil) end
 end)
 UI:Install()
+if SlashCmdList then
+    SLASH_CGTSYNC1 = "/cgtsync"
+    SlashCmdList.CGTSYNC = function()
+        if C.sync then C.sync:Hello(true); if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Cool Guild Tools: sync requested") end end
+    end
+end

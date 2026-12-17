@@ -47,6 +47,7 @@ function Groups:Start(team)
     self.run = {team = team, guild = self.core.guild, db = self.core.db, author = self.core.me.guid,
         clock = self.core.db.clock, members = self.core.members}
     self:Publish("Auto groups on / " .. M.TeamName(self.core.db, team))
+    if addon.Assisting then addon.Assisting:Select(team) end
     self:Schedule(0.05)
     return true
 end

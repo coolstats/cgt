@@ -121,6 +121,54 @@ radios[1].callback(2)
 check(#rankChanges == 1 and rankChanges[1].guid == target.guid and rankChanges[1].rank == 2,
     "the unchanged Blizzard dropdown changes the intended player's rank")
 nativeClick = false
+if ctx.removalXML and ctx.dialogDefinitions then
+    local function readFile(path)
+        local file = assert(io.open(path, "rb")); local source = file:read("*a"); file:close(); return source
+    end
+    local xml = readFile(ctx.removalXML)
+    local removeBody = assert(xml:match('<Button parentKey="RemoveButton".-<OnClick>(.-)</OnClick>'),
+        "stock Remove button handler missing from GuildRoster.xml")
+    local removeClick = assert(loadstring("return function(self)\n" .. removeBody .. "\nend", "@" .. ctx.removalXML))()
+    local definitions = readFile(ctx.dialogDefinitions)
+    local definition = assert(definitions:match('(StaticPopupDialogs%["REMOVE_GUILDMEMBER"%] = {.-\n};)'),
+        "stock removal confirmation missing from popup definitions")
+    local oldDialogs, oldPopup, oldFormat, oldLabel = StaticPopupDialogs, StaticPopup_Show, format, REMOVE_GUILDMEMBER_LABEL
+    local oldClose = CommunitiesFrame.CloseGuildMemberDetailFrame
+    StaticPopupDialogs, format, REMOVE_GUILDMEMBER_LABEL = {}, string.format, "Remove %s?"
+    assert(loadstring(definition, "@" .. ctx.dialogDefinitions))()
+    local confirmation, removed, closed = nil, {}, 0
+    StaticPopup_Show = function(which, _, _, data)
+        check(nativeClick and which == "REMOVE_GUILDMEMBER", "only Blizzard's physical Remove click opens the native confirmation")
+        confirmation = CreateFrame("Frame"); confirmation.data = data
+        StaticPopupDialogs[which].OnShow(confirmation, data)
+        confirmation:Show(); return confirmation
+    end
+    C_GuildInfo.RemoveFromGuild = function(guid)
+        check(nativeClick, "only the player's native confirmation can remove a guild member")
+        removed[#removed + 1] = guid
+    end
+    CommunitiesFrame.CloseGuildMemberDetailFrame = function()
+        check(nativeClick, "only the native removal confirmation closes member details")
+        closed = closed + 1; detail:Hide()
+    end
+    detail.RemoveButton:SetScript("OnClick", removeClick)
+    nativeClick = true; detail.RemoveButton.scripts.OnClick(detail.RemoveButton); nativeClick = false
+    check(#removed == 0 and closed == 0 and confirmation.data.guid == target.guid
+        and confirmation.data.name == target.name and confirmation:GetText():find(target.name, 1, true),
+        "Remove opens the stock confirmation for the selected member without removing anyone yet")
+    confirmation:Hide()
+    check(#removed == 0 and detail:IsShown(), "cancelling removal leaves the guild member and details intact")
+    nativeClick = true; detail.RemoveButton.scripts.OnClick(detail.RemoveButton); nativeClick = false
+    nativeClick = true
+    StaticPopupDialogs.REMOVE_GUILDMEMBER.OnAccept(confirmation, confirmation.data)
+    nativeClick = false
+    check(#removed == 1 and removed[1] == target.guid and closed == 1 and not detail:IsShown(),
+        "the unmodified Blizzard confirmation removes exactly the selected GUID")
+    check(ctx.edit:GetText() == "mage 7" and addon.Results:IsShown(), "confirming removal never clears the search")
+    StaticPopupDialogs, StaticPopup_Show, format, REMOVE_GUILDMEMBER_LABEL = oldDialogs, oldPopup, oldFormat, oldLabel
+    CommunitiesFrame.CloseGuildMemberDetailFrame = oldClose
+    print("Stock Remove button and confirmation regression passed: " .. ctx.removalXML)
+end
 local oldMenu, oldCommunity, oldRoles = UnitPopup_OpenMenu, list.GetCommunitiesFrame, C_Club.GetAssignableRoles
 function list:GetCommunitiesFrame() return CommunitiesFrame end
 function CommunitiesFrame:GetPrivilegesForClub() return {} end

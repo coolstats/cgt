@@ -4,7 +4,7 @@ A small search field inside **Guild & Communities → Guild roster**, alongside
 **Show Offline Members**. Targets Forever Interface **16001**. No libraries,
 settings panel, saved variables or addon-message traffic of its own.
 
-**Included in Cool Guild Tools 0.9.18.** All runtime files now live in
+**Included in Cool Guild Tools 0.9.67.** All runtime files now live in
 `raid_teams/ForeverRaidTeams/` and load from one manifest/private namespace.
 Install only the combined addon; this directory retains documentation, tests and
 forwarding build/install commands. A named Prof. column beside Role shows both
@@ -12,6 +12,11 @@ reported primary-profession icons in native and filtered results, with hover det
 Empty roles/professions show a green + for editable entries. The role control
 opens the shared-role menu; the profession control opens that player's editor.
 Officers/GM can edit everyone; other members can edit only themselves.
+
+The **Team** column shows each initial in its team color in both views. A dash means
+the member is outside all four teams. Search `no team`, `available` or
+`unassigned` to find these members. Combine with other terms, for example
+`healer no team`. Hover the role icon to see full team names.
 
 **1.5.0 adds shared role and profession queries.** `heal` / `healer` / `healers`
 and `healing` mean the Healer role; `tank` / `tanks` mean Tank; `dps` / `damage`
@@ -54,7 +59,7 @@ Professions module. Existing roster assignments and role data are retained.
 
 With **Forever Raid Rosters 0.7.0**, results also show the shared Role column
 and assigned spec icons. Role-icon controls continue to open the addon-owned
-role/readiness menu. The raid browser uses that menu on right-click;
+role menu. The raid browser uses that menu on right-click;
 it does not attempt native member selection on hover or click. While native rows
 are parked for Guild Lookup, new role/spec widgets are not allocated for them.
 The raid browser's names and + button add members to the next empty slot,
@@ -142,7 +147,7 @@ lua5.1 guild_lookup/tests/run.lua
 ```
 
 The forwarding build command produces the single CoolGuildTools ZIP with
-thirteen runtime files and the MIT license inside `ForeverRaidTeams/`. Tests and tools are excluded.
+twenty-two runtime files and the MIT license inside `ForeverRaidTeams/`. Tests and tools are excluded.
 
 The test harness covers matching, rapid typing, sorting, live updates, incomplete
 data, offline membership, layout, close/reopen, and garbage collection of search
@@ -153,6 +158,7 @@ tables. An optional first argument points to an unmodified Forever
 ```powershell
 lua5.1 guild_lookup/tests/run.lua .reference/CommunitiesMemberList.lua
 lua5.1 guild_lookup/tests/run.lua .reference/CommunitiesMemberList.lua .reference/GuildRoster.lua
+lua5.1 guild_lookup/tests/run.lua .reference/CommunitiesMemberList.lua .reference/GuildRoster.lua .reference/GuildRoster.xml .reference/GameDialogDefsMainline.lua
 ```
 
 Regression checks include chat lockdown, stale secret fields, refusing to pass a
@@ -162,7 +168,11 @@ member-details and native-menu initialization. Native mutation guards reject
 calls from addon stacks even inside `securecallfunction`. The optional
 second argument adds unmodified `GuildRoster.lua`: the test runs stock member
 selection, details display and rank-dropdown callbacks with a stub rank setter.
-It also verifies role/readiness menus stay addon-owned. This models
+Optional third and fourth arguments add the unmodified `GuildRoster.xml` and
+Mainline `GameDialogDefs.lua` fixtures. These exercise the native Remove button,
+confirmation text, cancellation, and confirmed removal with a stub guild-removal
+API. No live guild operation is performed by these tests.
+It also verifies role menus stay addon-owned. This models
 those failure conditions; standalone Lua cannot reproduce the client's taint VM.
 Interaction checks exercise stock SECURE_ACTIONS.click from an unmodified local
 SecureTemplates.lua snapshot, stock member selection and rank callbacks, both

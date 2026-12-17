@@ -4,6 +4,8 @@ local R = {widgets = {}, spare = {}, widgetCount = 0}
 addon.Roster = R
 local atlases = {"roleicon-tiny-tank", "roleicon-tiny-healer", "roleicon-tiny-dps"}
 local names = {"Unset", "Tank", "Healer", "DPS"}
+-- Both views share the same pitch. Blizzard overlaps adjacent header borders by 2.
+local TEAM_WIDTH = 46
 local function safe(value) return not issecretvalue or not issecretvalue(value) end
 local function nativeParked()
     return GuildLookupNativeAPI and GuildLookupNativeAPI.IsNativeParked and GuildLookupNativeAPI.IsNativeParked()
@@ -11,13 +13,17 @@ end
 local function restricted()
     return C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
 end
-function R:Whisper(name)
+function R:Whisper(name, draft)
     if restricted() or not safe(name) then return false end
     local member = C:Resolve(name)
     if not member and not C:IsGuestAssigned(name) then return false end
     local target = member and member.name or C:Canonical(name)
     if not target or target == "" or not M.CleanText(target, 96) then return false end
     local sendTell = ChatFrameUtil and ChatFrameUtil.SendTell or ChatFrame_SendTell
+    local compose = ChatFrameUtil and ChatFrameUtil.SendTellWithMessage or ChatFrame_SendTellWithMessage
+    if draft and type(compose) == "function" then
+        if pcall(compose, target, draft) then return true end
+    end
     if type(sendTell) ~= "function" then
         if addon.UI then addon.UI:Message("Whisper chat is unavailable") end
         return false
@@ -44,21 +50,14 @@ function R:AppendMenu(root, name)
             if addon.Professions then addon.Professions:Edit(name) end
         end) end
     end
-    if member then root:CreateButton("Ask Onyxia readiness", function()
-        C.sync:RequestOnyxia(name, function(status)
-            local message = name .. " / Onyxia: " .. ({[0] = "Drakefire Amulet not carried (bank excluded)",
-                [1] = "Drakefire Amulet carried", [2] = "Unknown: no online addon response or check unavailable"})[status]
-            if addon.UI then addon.UI:Message(message) end
-            if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage(message) end
-        end)
-    end) end
     return editable
 end
-function R:Menu(owner, name)
+function R:Menu(owner, name, extra)
     if restricted() or (not C:Resolve(name) and not C:IsGuestAssigned(name)) then return end
     MenuUtil.CreateContextMenu(owner, function(_, root)
         root:CreateTitle(name)
         if not self:AppendMenu(root, name) then root:CreateTitle("Only officers can change another player's role") end
+        if extra then extra(root) end
     end)
 end
 function R:MakeWidget()
@@ -82,6 +81,9 @@ function R:MakeWidget()
     -- overlapping borders). Centre the whole icon pair on that same axis.
     w.prof:SetSize(44, 20); w.prof:SetPoint("CENTER", w.frame, "LEFT", 105, 0); w.prof:EnableMouse(true)
     w.prof:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    w.team = w.frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    w.team:SetPoint("CENTER", w.frame, "LEFT", 130 + TEAM_WIDTH / 2, 0)
+    w.team:SetWidth(TEAM_WIDTH); w.team:SetJustifyH("CENTER"); w.team:SetWordWrap(false)
     w.prof:SetScript("OnClick", function()
         if not restricted() and w.name and addon.Professions then addon.Professions:Edit(w.name) end
     end)
@@ -123,6 +125,8 @@ function R:MakeWidget()
         if not w.name then return end
         GameTooltip:SetOwner(w.role, "ANCHOR_RIGHT")
         GameTooltip:AddLine(w.name .. " / " .. names[C:RoleFor(w.name) + 1])
+        local _, teams = C:TeamsFor(w.name)
+        if teams ~= "" then GameTooltip:AddLine(teams, 1, 0.82, 0, true) end
         GameTooltip:AddLine(M.CanSetRole(C.me, (C:Resolve(w.name) or {}).guid)
             and "Right-click to set shared role" or "Officers manage this role", 1, 1, 1)
         GameTooltip:Show()
@@ -166,6 +170,7 @@ function R:Clear(row)
     local w = self.widgets[row]
     if not w then return end
     w.name, w.guid, w.roleValue, w.asset = nil, nil, nil, nil
+    w.team:SetText("")
     w.frame:Hide(); w.role:Hide(); w.spec:Hide(); w.prof:Hide()
     w.prof.ids[1], w.prof.ids[2] = nil, nil
     for _, icon in ipairs(w.prof.icons) do icon:Hide() end
@@ -185,6 +190,12 @@ function R:Fill(row, name, cachedRole, cachedProfession)
     w.unset:SetTextColor(red, green, 0.53)
     w.prof.empty:SetTextColor(red, green, 0.53)
     w.prof.add:SetTextColor(red, green, 0.53)
+    local tags, _, colored = C:TeamsFor(name)
+    if tags ~= "" then
+        w.team:SetText(colored); w.team:SetTextColor(0.76, 0.8, 0.84)
+    else
+        w.team:SetText(C.db and "-" or ""); w.team:SetTextColor(0.5, 0.5, 0.5)
+    end
     local role = cachedRole ~= nil and cachedRole or C:RoleFor(name)
     if role ~= w.roleValue then
         w.roleValue = role
@@ -223,13 +234,14 @@ function R:Eligible() return self:Context() and self.list:IsVisible() end
 function R:LayoutRow(row, w)
     if not w.adjusted then
         w.adjusted = true
-        row.Class:ClearAllPoints(); row.Class:SetPoint("LEFT", row.Level, "RIGHT", 100, 0)
+        row.Class:ClearAllPoints(); row.Class:SetPoint("LEFT", row.Level, "RIGHT", 100 + TEAM_WIDTH, 0)
         w.spec:SetAllPoints(row.Class)
     end
 end
 function R:Unavailable(row, w)
     self.unavailable = true
     w.name, w.guid, w.roleValue, w.asset = nil, nil, nil, nil
+    w.team:SetText("")
     w.icon:Hide(); w.spec:Hide(); w.prof:Hide(); w.unset:SetText("?"); w.unset:Show()
     w.role:Show(); w.frame:Show()
     row.Class:SetAlpha(1)
@@ -273,6 +285,7 @@ function R:Headers()
     local show = self:Context() and level ~= nil and class ~= nil
     self.roleHeader:SetShown(show)
     self.professionHeader:SetShown(show)
+    self.teamHeader:SetShown(show)
     if show then
         local _, roleAnchor = self.roleHeader:GetPoint(1)
         if roleAnchor ~= level then
@@ -282,14 +295,18 @@ function R:Headers()
         if professionAnchor ~= self.roleHeader then
             self.professionHeader:ClearAllPoints(); self.professionHeader:SetPoint("BOTTOMLEFT", self.roleHeader, "BOTTOMRIGHT", -2, 0)
         end
+        local _, teamAnchor = self.teamHeader:GetPoint(1)
+        if teamAnchor ~= self.professionHeader then
+            self.teamHeader:ClearAllPoints(); self.teamHeader:SetPoint("BOTTOMLEFT", self.professionHeader, "BOTTOMRIGHT", -2, 0)
+        end
         local _, classAnchor = class:GetPoint(1)
-        if classAnchor ~= self.professionHeader then
-            class:ClearAllPoints(); class:SetPoint("BOTTOMLEFT", self.professionHeader, "BOTTOMRIGHT", -2, 0)
+        if classAnchor ~= self.teamHeader then
+            class:ClearAllPoints(); class:SetPoint("BOTTOMLEFT", self.teamHeader, "BOTTOMRIGHT", -2, 0)
         end
         self.headerClass, self.headerLevel = class, level
     elseif self.headerClass then
         local _, relative = self.headerClass:GetPoint(1)
-        if relative == self.professionHeader then
+        if relative == self.teamHeader then
             self.headerClass:ClearAllPoints()
             self.headerClass:SetPoint("BOTTOMLEFT", self.headerLevel, "BOTTOMRIGHT", -2, 0)
         end
@@ -321,13 +338,24 @@ function R:Install()
     self.list = CommunitiesFrame.MemberList
     self.roleHeader = CreateFrame("Button", nil, self.list, "ColumnDisplayButtonNoScriptsTemplate")
     self.roleHeader:SetWidth(44); self.roleHeader:SetText("Role"); self.roleHeader:EnableMouse(false)
-    self.professionHeader = CreateFrame("Button", nil, self.list, "ColumnDisplayButtonNoScriptsTemplate")
-    self.professionHeader:SetWidth(52); self.professionHeader:SetText("Prof.")
-    local professionLabel = self.professionHeader:GetFontString()
-    professionLabel:ClearAllPoints()
-    professionLabel:SetPoint("LEFT", self.professionHeader, "LEFT", 4, 0)
-    professionLabel:SetPoint("RIGHT", self.professionHeader, "RIGHT", -4, 0)
-    professionLabel:SetJustifyH("CENTER")
+    local function centeredHeader(title, width)
+        local header = CreateFrame("Button", nil, self.list, "ColumnDisplayButtonNoScriptsTemplate")
+        header:SetWidth(width); header:SetText(title)
+        local label = header:GetFontString()
+        label:ClearAllPoints()
+        label:SetPoint("LEFT", header, "LEFT", 4, 0)
+        label:SetPoint("RIGHT", header, "RIGHT", -4, 0)
+        label:SetJustifyH("CENTER")
+        return header
+    end
+    self.professionHeader = centeredHeader("Prof.", 52)
+    self.teamHeader = centeredHeader("Team", TEAM_WIDTH + 2)
+    self.teamHeader:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(self.teamHeader, "ANCHOR_TOP"); GameTooltip:AddLine("Raid teams")
+        GameTooltip:AddLine("Hover a role for full team names. Search 'no team' to find unassigned members.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    self.teamHeader:SetScript("OnLeave", function() GameTooltip:Hide() end)
     self.professionHeader:SetScript("OnEnter", function()
         GameTooltip:SetOwner(self.professionHeader, "ANCHOR_TOP"); GameTooltip:AddLine("Primary professions")
         GameTooltip:AddLine("Hover for profession names and skills; click to edit when permitted.", 1, 1, 1); GameTooltip:Show()
@@ -367,23 +395,25 @@ function R:Install()
     if self.list:IsVisible() then onShow() else self:Headers(); self:Refresh() end
 end
 ForeverRaidRosterAPI = {
-    ResultClickInset = 178,
+    ResultClickInset = 178 + TEAM_WIDTH,
     RefreshNative = function() R:Refresh() end,
     IsTeamsOpen = function() return (addon.UI and addon.UI.active == true)
-        or (addon.Professions and addon.Professions.active == true) end,
+        or (addon.Professions and addon.Professions.active == true)
+        or (addon.Statistics and addon.Statistics.active == true) end,
     Professions = function(name) return M.ProfessionText(C:ProfessionFor(name)) end,
     Role = function(name) return C:RoleFor(name) end,
+    Teams = function(name) if C.db then return C:TeamsFor(name) end end,
     Menu = function(owner, name) R:Menu(owner, name) end,
     DecorateResult = function(row, name)
         if restricted() then R:Clear(row); return end
         local w = R:Fill(row, name)
-        local x = 4 + 40 + 42 + 50 + 45
+        local x = 4 + 40 + 42 + 50 + TEAM_WIDTH + 45
         for i = 3, 6 do
             row.cells[i]:ClearAllPoints(); row.cells[i]:SetPoint("LEFT", x, 0)
             if i == 6 then row.cells[i]:SetPoint("RIGHT", -4, 0) end
             x = x + (i == 5 and 85 or 100)
         end
-        row.icon:ClearAllPoints(); row.icon:SetPoint("LEFT", 144, 0)
+        row.icon:ClearAllPoints(); row.icon:SetPoint("LEFT", 144 + TEAM_WIDTH, 0)
         local class, spec = C:SpecFor(name)
         local asset = M.SpecIcon(class, spec)
         if asset then row.icon:SetTexture(asset); row.icon:SetTexCoord(0, 1, 0, 1) end
@@ -392,7 +422,7 @@ ForeverRaidRosterAPI = {
     ClearResult = function(row) R:Clear(row) end,
     Listen = function(callback) C.listeners = C.listeners or {}; C.listeners[callback] = true end,
 }
--- Keep role/readiness menus on our own controls. Blizzard's unit menus and
+-- Keep role menus on our own controls. Blizzard's unit menus and
 -- member rank dropdown must create their protected callbacks without addon
 -- menu extensions or addon-supplied member contexts.
 -- Warm only our own reusable controls. Blizzard loads and initializes its UI

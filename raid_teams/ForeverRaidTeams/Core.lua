@@ -7,13 +7,6 @@ local function now() return GetTime() end
 local function later(delay, fn) return C_Timer.NewTimer(delay, fn) end
 local classIDs
 function C:WallTime() return time() end
-function C:OwnOnyxiaStatus()
-    local getCount = C_Item and C_Item.GetItemCount or GetItemCount
-    if not getCount then return 2 end
-    local ok, count = pcall(getCount, 16309, false, false, false, false)
-    if not ok or (issecretvalue and issecretvalue(count)) or type(count) ~= "number" then return 2 end
-    return count > 0 and 1 or 0
-end
 function C:Canonical(name)
     if type(name) ~= "string" or name == "" then return nil end
     -- Forever may have no realm suffix. Accept an empty suffix so passing an
@@ -66,7 +59,8 @@ function C:IndexRosters()
     if self.db then
         for team = 1, M.TEAMS do
             local seen = {}
-            local tag, fullName = M.TeamTag(self.db, team), M.TeamName(self.db, team)
+            local tag, fullName = M.TeamTag(self.db, team)
+            local colored = "|cff" .. M.TeamColor(self.db, team).hex .. tag .. "|r"
             for slot = 1, M.SLOTS do
                 local r = self.db.records[team * 100 + slot]
                 local name = r and r[3] ~= "" and self:Canonical(r[3])
@@ -74,19 +68,26 @@ function C:IndexRosters()
                     local key = name:lower()
                     local member = self.members[key]
                     local entry = byName[key]
-                    if not entry then entry = {role = 0, spec = 0, tags = {}, teams = {}}; byName[key] = entry end
+                    if not entry then entry = {role = 0, spec = 0, tags = {}, teams = {}, colored = {}}; byName[key] = entry end
                     if member then index[member.guid] = entry end
                     if entry.role == 0 then entry.role = math.min(r[5], 3) end
                     if entry.spec == 0 and r[6] > 0 then entry.class, entry.spec = r[4], r[6] end
                     if not seen[key] then
                         entry.tags[#entry.tags + 1], entry.teams[#entry.teams + 1] = tag, fullName
+                        entry.colored[#entry.colored + 1] = colored
                         seen[key] = true
                     end
                 end
             end
         end
     end
-    for _, entry in pairs(byName) do entry.tags, entry.teams = table.concat(entry.tags, "/"), table.concat(entry.teams, ", ") end
+    for _, entry in pairs(byName) do
+        -- Compact three or four initials to keep even wide letters inside the column.
+        local separator = #entry.tags > 2 and "" or "/"
+        entry.tags = table.concat(entry.tags, separator)
+        entry.colored = table.concat(entry.colored, separator)
+        entry.teams = table.concat(entry.teams, ", ")
+    end
     self.index, self.indexNames, self.indexDB, self.indexClock, self.indexMembers = index, byName, self.db, self.db and self.db.clock, self.members
 end
 function C:RoleFor(name)
@@ -143,11 +144,12 @@ function C:TeamsFor(name)
     self:IndexRosters()
     local canonical = not member and self:Canonical(name)
     local entry = member and self.index[member.guid] or (canonical and self.indexNames[canonical:lower()])
-    return entry and entry.tags or "", entry and entry.teams or ""
+    return entry and entry.tags or "", entry and entry.teams or "", entry and entry.colored or ""
 end
 function C:Changed()
     self.indexClock = nil
     if addon.Grouping then addon.Grouping:PlanChanged() end
+    if addon.Assisting then addon.Assisting:Wake() end
     if addon.UI then addon.UI:Refresh() end
     if addon.Roster then addon.Roster:Refresh() end
     if addon.Professions then addon.Professions:QueueRefresh() end
@@ -156,6 +158,34 @@ end
 function C:ProfessionFor(name)
     local member = self:Resolve(name)
     return self.db and member and self.db.professions[member.guid] or nil
+end
+function C:CooldownTime()
+    if GetServerTime then
+        local ok, value = pcall(GetServerTime)
+        if ok and (not issecretvalue or not issecretvalue(value)) and M.Integer(value, 0, 4102444800) then return value end
+    end
+    return self:WallTime()
+end
+function C:CooldownChanged()
+    -- Cooldowns belong only to our Professions view. Do not refresh native
+    -- member rows, rank menus, raid grouping or selection for these reports.
+    if addon.Professions then addon.Professions:QueueRefresh() end
+end
+function C:SetOwnCooldowns(arcanite, mooncloth, salt, force)
+    if not self.db or not self.me or not self.sync then return false, "Wait for the guild roster" end
+    local old, now = self.db.cooldowns[self.me.guid], self:CooldownTime()
+    local values = {arcanite, mooncloth, salt}
+    local same = old ~= nil
+    for i = 1, 3 do
+        if (issecretvalue and issecretvalue(values[i])) or not M.Integer(values[i], -2, 4102444800) then return false, "Unreadable cooldown state" end
+        if old and values[i] > 0 and old[i + 2] > 0 and math.abs(values[i] - old[i + 2]) <= 2 then values[i] = old[i + 2] end
+        if not old or old[i + 2] ~= values[i] then same = false end
+    end
+    if same and not force and now - old[2] < 3600 then return true, "Cooldowns already up to date" end
+    local r = {(old and old[1] or 0) + 1, math.max(now, old and old[2] or 0), unpack(values)}
+    if not M.MergeCooldown(self.db, self.me.guid, r, now) then return false, "Could not save this cooldown report" end
+    self.sync:ShareCooldowns(self.me.guid); self:CooldownChanged()
+    return true, "Your cooldown report is shared with the guild"
 end
 function C:SetProfessions(p1, s1, p2, s2, cook, aid, fish, name)
     if not self.db or not self.me then return false, "Wait for the guild roster" end
@@ -209,12 +239,12 @@ function C:RefreshGuild()
         end
     end
     for i = 1, GetNumGuildMembers() do
-        local name, rankName, rank, _, _, _, _, _, online, _, classFile, _, _, _, _, _, guid = GetGuildRosterInfo(i)
+        local name, rankName, rank, level, _, _, _, _, online, _, classFile, _, _, _, _, _, guid = GetGuildRosterInfo(i)
         name = self:Canonical(name)
         if name and guid and M.Integer(rank, 0, 9) then
             local classID = classIDs[classFile]
             local member = {name = name, guid = guid, rank = rank, rankName = rankName,
-                classID = classID, online = not not online}
+                classID = classID, level = level, online = not not online}
             members[name:lower()] = member
             byGuid[guid] = member
             ordered[#ordered + 1] = member
@@ -245,6 +275,13 @@ function C:SaveSlot(team, slot, name, classID, role, spec, addGuest)
     local key = team * 100 + slot
     local candidate = {self.db.clock + 1, self.me.guid, canonical, classID, role, spec}
     if not M.ValidRecord(key, candidate) then return false, "Choose a valid class, role and spec" end
+    local missingAssistants = self:MissingAssistants(team, slot, canonical)
+    local writes = 1 + #missingAssistants + (self:WouldClearTeamLeader(team, slot, canonical) and 1 or 0)
+    for other = 1, M.SLOTS do
+        local r = self.db.records[team * 100 + other]
+        if other ~= slot and r and r[3] ~= "" and self:Canonical(r[3]):lower() == canonical:lower() then writes = writes + 1 end
+    end
+    if self.db.clock > 2000000000 - writes then return false, "Roster revision limit reached" end
     -- Moving a player removes all currently known duplicates in this team.
     for other = 1, M.SLOTS do
         local otherKey = team * 100 + other
@@ -257,6 +294,8 @@ function C:SaveSlot(team, slot, name, classID, role, spec, addGuest)
     local r = M.Edit(self.db, self.me.guid, key, canonical, classID, role, spec)
     if not r then return false, "Could not save this assignment" end
     self.sync:Record(key, r)
+    self:ClearMissingTeamLeader(team)
+    self:ClearAssistantKeys(missingAssistants)
     self.status = "Saved locally / sending update"
     self:Changed()
     return true
@@ -264,9 +303,13 @@ end
 function C:RemoveSlot(team, slot)
     if not self:CanEdit() or not M.Integer(team, 1, M.TEAMS) or not M.Integer(slot, 1, M.SLOTS) then return false end
     local key = team * 100 + slot
+    local missingAssistants = self:MissingAssistants(team, slot, nil)
+    if self.db.clock > 2000000000 - #missingAssistants - (self:WouldClearTeamLeader(team, slot, nil) and 2 or 1) then return false end
     local r = M.Edit(self.db, self.me.guid, key, "", 0, 0, 0)
     if not r then return false end
     self.sync:Record(key, r)
+    self:ClearMissingTeamLeader(team)
+    self:ClearAssistantKeys(missingAssistants)
     self.status = "Player removed / sending update"
     self:Changed()
     return true
@@ -274,7 +317,7 @@ end
 function C:ClearTeam(team)
     if not self:CanEdit() then return false, "Only officers and the guild master can clear a roster" end
     if not M.Integer(team, 1, M.TEAMS) then return false, "Invalid team" end
-    if self.db.clock > 2000000000 - M.SLOTS then return false, "Roster revision limit reached" end
+    if self.db.clock > 2000000000 - M.SLOTS * 2 - 1 then return false, "Roster revision limit reached" end
     -- Commit every slot before sending or refreshing. Empty slots also need
     -- versioned removals so older cached assignments cannot reappear on sync.
     for slot = 1, M.SLOTS do M.Edit(self.db, self.me.guid, team * 100 + slot, "", 0, 0, 0) end
@@ -282,6 +325,10 @@ function C:ClearTeam(team)
         local key = team * 100 + slot
         self.sync:Record(key, self.db.records[key])
     end
+    self:SetTeamLeader(team, nil)
+    local assistantKeys = {}
+    for bucket = 1, M.SLOTS do assistantKeys[bucket] = team * 100 + bucket end
+    self:ClearAssistantKeys(assistantKeys)
     self.status = "Team roster cleared / sending update"
     self:Changed()
     return true
@@ -309,15 +356,104 @@ function C:MoveSlot(team, source, target, expected)
     self:Changed()
     return true
 end
-function C:Rename(team, text)
+function C:Rename(team, text, colorID)
     if not self:CanEdit() or not M.Integer(team, 1, 4) or not M.CleanText(text, 32) or text:match("^%s*$") then
         return false, "Use a team name of 1-32 bytes, without | or %"
     end
-    local r = M.Edit(self.db, self.me.guid, team * 100, text)
+    if colorID == nil then colorID = M.TeamColor(self.db, team).id end
+    if not M.Integer(colorID, 1, #M.teamColors) then return false, "Choose a team color" end
+    local r = M.Edit(self.db, self.me.guid, team * 100, text, colorID)
     if not r then return false, "Could not rename team" end
     self.sync:Record(team * 100, r)
     self:Changed()
     return true
+end
+function C:ScheduleChanged()
+    if addon.UI then addon.UI:Refresh() end
+end
+function C:OffSpecFor(name, classID)
+    local canonical = self:Canonical(name)
+    local r = self.db and canonical and self.db.offSpecs[canonical:lower()]
+    return r and r[3] == classID and r[4] or 0
+end
+function C:OffSpecChanged()
+    if addon.UI then addon.UI:Refresh() end
+    if addon.Statistics then addon.Statistics:QueueRefresh() end
+end
+function C:SetOffSpec(name, classID, spec)
+    if not self:CanEdit() or not self.sync then return false, "Only officers and the guild master can set off-specs" end
+    local member = self:Resolve(name)
+    local canonical = member and member.name or (self:IsGuestAssigned(name) and self:Canonical(name))
+    if not canonical then return false, "Choose a guild member or assigned guest" end
+    if self.db.clock >= 2000000000 then return false, "Roster revision limit reached" end
+    local r = {self.db.clock + 1, self.me.guid, classID, spec}
+    canonical = canonical:lower()
+    if not M.MergeOffSpec(self.db, canonical, r) then return false, "Could not save this off-spec" end
+    self.sync:OffSpecRecord(canonical, r); self:OffSpecChanged(); return true
+end
+function C:TeamLeader(team)
+    if not self.db or not M.Integer(team, 1, M.TEAMS) then return nil end
+    local r = self.db.teamLeaders[team]
+    if not r or r[3] == "" then return nil end
+    local canonical = self:Canonical(r[3]); if not canonical then return nil end
+    local wanted = canonical:lower()
+    for slot = 1, M.SLOTS do
+        local member = self.db.records[team * 100 + slot]
+        local name = member and self:Canonical(member[3])
+        if name and name:lower() == wanted then return member[3], slot end
+    end
+end
+function C:TeamLeaderChanged()
+    -- This is a saved plan designation. Do not initialize native guild rank
+    -- controls or change the current group's actual leadership.
+    if addon.UI then addon.UI:Refresh() end
+end
+function C:SetTeamLeader(team, name)
+    if not self:CanEdit() or not self.sync then return false, "Only officers and the guild master can assign a team leader" end
+    if not M.Integer(team, 1, M.TEAMS) then return false, "Invalid team" end
+    local canonical = ""
+    if name and name ~= "" then
+        if not M.CleanText(name, 96) then return false, "Choose a player in this team" end
+        local normalized = self:Canonical(name)
+        if not normalized then return false, "Choose a player in this team" end
+        local wanted = normalized:lower()
+        for slot = 1, M.SLOTS do
+            local r = self.db.records[team * 100 + slot]
+            local memberName = r and self:Canonical(r[3])
+            if memberName and memberName:lower() == wanted then canonical = r[3]; break end
+        end
+        if canonical == "" then return false, "Choose a player in this team" end
+    end
+    if self.db.clock >= 2000000000 then return false, "Roster revision limit reached" end
+    local r = {self.db.clock + 1, self.me.guid, canonical}
+    if not M.MergeTeamLeader(self.db, team, r) then return false, "Could not save this team leader" end
+    self.sync:TeamLeaderRecord(team, r); self:TeamLeaderChanged(); return true
+end
+function C:ClearMissingTeamLeader(team)
+    local r = self.db and self.db.teamLeaders[team]
+    if r and r[3] ~= "" and not self:TeamLeader(team) then return self:SetTeamLeader(team, nil) end
+end
+function C:WouldClearTeamLeader(team, slot, replacement)
+    local leader = self.db.teamLeaders[team]
+    if not leader or leader[3] == "" then return false end
+    local wanted = self:Canonical(leader[3])
+    if not wanted then return true end
+    wanted = wanted:lower()
+    for position = 1, M.SLOTS do
+        local r = self.db.records[team * 100 + position]
+        local name = r and r[3]
+        if position == slot then name = replacement end
+        local canonical = name and self:Canonical(name)
+        if canonical and canonical:lower() == wanted then return false end
+    end
+    return true
+end
+function C:SetSchedule(team, days, minutes)
+    if not self:CanEdit() or not self.me or not self.sync then return false, "Only officers can set raid times" end
+    if self.db.clock >= 2000000000 then return false, "Roster revision limit reached" end
+    local r = {self.db.clock + 1, self.me.guid, days, minutes}
+    if not M.MergeSchedule(self.db, team, r) then return false, "Choose raid days and a valid time (00:00-23:59)" end
+    self.sync:ScheduleRecord(team, r); self:ScheduleChanged(); return true
 end
 function C:StoreProfile(name, profile)
     local count, oldestName, oldestTime = 0, nil, math.huge
@@ -358,11 +494,15 @@ function C:OwnProfile()
         end
         if tied or best == 0 then spec = 0 end
     end
+    local preference = addon.Onboarding and addon.Onboarding:Preference(classID)
+    if preference then spec = preference.spec end
     local role = M.DefaultRole(classID, spec)
     if classID == 11 and spec == 2 and UnitGroupRolesAssigned then
         local assigned = UnitGroupRolesAssigned("player")
         role = assigned == "TANK" and 1 or (assigned == "DAMAGER" and 3 or 0)
     end
+    local ledger = self.me and self.db and self.db.roles[self.me.guid]
+    if ledger then role = ledger[3] elseif preference then role = preference.role end
     local p = {classID, spec, role, self:WallTime()}
     if self.me and self.db then self:StoreProfile(self.me.name, p) end
     return p
@@ -385,15 +525,14 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif event == "PLAYER_TALENT_UPDATE" or event == "ACTIVE_TALENT_GROUP_CHANGED"
         or event == "PLAYER_SPECIALIZATION_CHANGED" then
         if C.sync and C.me then C.sync:ShareProfile() end
-    elseif event == "UNIT_GUILD" then
-        local unit = ...
-        if unit == "player" then C.introduced = nil; C:RefreshGuild(); if IsInGuild() then C_GuildInfo.GuildRoster() end end
+    elseif event == "PLAYER_GUILD_UPDATE" then
+        C.introduced = nil; C:RefreshGuild(); if IsInGuild() then C_GuildInfo.GuildRoster() end
     elseif event == "CLUB_ADDED" or event == "CLUB_UPDATED" then
         local club = C_Club.GetGuildClubId()
         if club and (not C.db or tostring(club) ~= C.guild) then C:RefreshGuild() end
     else C:RefreshGuild() end
 end)
 for _, event in ipairs({"PLAYER_LOGIN", "PLAYER_LOGOUT", "GUILD_ROSTER_UPDATE", "PLAYER_ENTERING_WORLD",
-    "CHAT_MSG_ADDON", "UNIT_GUILD", "CLUB_ADDED", "CLUB_UPDATED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED"}) do
+    "CHAT_MSG_ADDON", "PLAYER_GUILD_UPDATE", "CLUB_ADDED", "CLUB_UPDATED", "PLAYER_TALENT_UPDATE", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_SPECIALIZATION_CHANGED"}) do
     pcall(events.RegisterEvent, events, event)
 end

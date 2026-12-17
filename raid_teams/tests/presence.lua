@@ -91,6 +91,10 @@ local lastMenu, whispered, count = nil, nil, 0
 MenuUtil = {CreateContextMenu = function(_, callback) lastMenu = description(); callback(nil, lastMenu) end}
 ChatFrameUtil = {SendTell = function(name) whispered = name; count = count + 1 end}
 SendChatMessage = function() error("whisper actions must never send a message") end
+local draft
+ChatFrameUtil.SendTellWithMessage = function(name, message) whispered, draft = name, message end
+check(R:Whisper("Master", "Hey, could you craft [Persuader] for me?") and whispered == C:Canonical("Master")
+    and draft:find("Persuader"), "craft request opens the editable native composer")
 UI.rows[3].scripts.OnClick(UI.rows[3], "RightButton")
 check(lastMenu.items[2].title == "Whisper", "right-clicking an assigned player offers Whisper first")
 lastMenu.items[2].callback()
@@ -101,6 +105,21 @@ UI.rows[1].scripts.OnClick(UI.rows[1], "RightButton")
 lastMenu.items[2].callback()
 check(whispered == C:Canonical("Master") and not C:CanEdit(), "ordinary viewers can whisper without gaining edit permissions")
 C.me = master
+local remove
+UI.rows[4].scripts.OnClick(UI.rows[4], "RightButton")
+for _, item in ipairs(lastMenu.items) do if item.title == "Remove from team" then remove = item.callback end end
+check(type(remove) == "function", "officers have a Remove from team option beside existing player actions")
+assert(C:SaveSlot(1, 4, "Outside Raider-OtherRealm", 8, 4, 1, true)); remove()
+check(C.db.records[104][3] ~= "", "a stale removal menu cannot delete an assignment changed since opening")
+UI.rows[4].scripts.OnClick(UI.rows[4], "RightButton")
+for _, item in ipairs(lastMenu.items) do if item.title == "Remove from team" then remove = item.callback end end
+C.me = C:Resolve("Raider"); remove()
+check(C.db.records[104][3] ~= "", "stale removal callbacks recheck officer permission")
+UI.rows[4].scripts.OnClick(UI.rows[4], "RightButton")
+local offered = false; for _, item in ipairs(lastMenu.items) do if item.title == "Remove from team" then offered = true end end
+check(not offered, "viewers are never offered a roster removal action")
+C.me = master; remove()
+check(C.db.records[104][3] == "", "a valid right-click removal clears only the chosen team slot")
 ChatFrameUtil = nil
 ChatFrame_SendTell = function(name) whispered = name; count = count + 1 end
 check(R:Whisper("Sleeper") and whispered == C:Canonical("Sleeper"), "legacy chat clients can open the same whisper composer")

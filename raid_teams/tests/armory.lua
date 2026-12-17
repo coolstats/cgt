@@ -15,18 +15,22 @@ open(1)
 local f = UI.armoryDialog
 check(f:IsVisible() and f.name == C:Canonical("Raider") and f.edit.focus and f.edit.highlighted,
     "an assigned player's button opens their selected, copyable link")
-check(f.url == "https://worldofwarcraft.blizzard.com/en-us/forever/eu/armory/character/raider/", "EU is detected from the client region")
+check(f.url == "https://worldofwarcraft.blizzard.com/en-us/forever/eu/armory/character/raider", "EU is detected from the client region")
+UI:ShowArmory("Okare Castro-Realm")
+check(f.edit:GetText() == "https://worldofwarcraft.blizzard.com/en-us/forever/eu/armory/character/okare-castro",
+    "the selected EU link omits the realm and ends exactly at the character slug")
+UI:ShowArmory("Raider-Realm")
 check(M.Digest(C.db) == digest and UI.selectedSlot == 1, "the inspector armory button never changes the selected assignment")
 f.region:Choose("us")
-check(f.url == "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/raider/", "region selection immediately changes the copied link")
+check(f.url == "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/raider", "region selection immediately changes the copied link")
 f.fallback:Click()
 check(f.url:find("?q=Raider", 1, true) and f.fallback:GetText() == "Profile link", "the fallback links to Blizzard's character-name search")
 f.fallback:Click()
-check(f.url:find("/raider/", 1, true), "a normal name can return to its direct profile link")
+check(f.url:match("/raider$"), "a normal name can return to its direct profile link")
 f.close:Click()
 check(not f:IsShown() and not f.name and not f.url and f.edit:GetText() == "" and not f.edit.focus, "close clears the copied player's URL, name and focus")
 open(2)
-check(f.url == "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/jump-scared/", "Forever two-part guest names use the official hyphenated profile format")
+check(f.url == "https://worldofwarcraft.blizzard.com/en-us/forever/us/armory/character/jump-scared", "Forever two-part guest names use the official hyphenated profile format")
 f.close:Click()
 UI.armoryRegion = nil; GetCurrentRegion = function() return 110 end
 open(2)
@@ -42,7 +46,7 @@ check(f.searchOnly and not f.fallback.enabled and f.url:find("?q=O%27Neil%20Gray
 f.close:Click()
 assert(C:SaveSlot(1, 1, "Master", 1, 1, 2))
 open(1)
-check(f.name == C:Canonical("Master") and f.url:find("/master/", 1, true), "reused slot buttons resolve the current player rather than a captured old name")
+check(f.name == C:Canonical("Master") and f.url:match("/master$"), "reused slot buttons resolve the current player rather than a captured old name")
 f.close:Click(); assert(C:RemoveSlot(1, 1)); UI.inspector.armory:Click()
 check(not f:IsShown() and not UI.inspector:IsShown(), "empty slots have no armory control or stale click target")
 UI.browser.search:SetText("Raider")
@@ -76,6 +80,8 @@ check(tooltip[1] == "Engineering" and tooltip[2] == "Skill: 275 / 300",
 tooltip = {}; details[2].scripts.OnEnter()
 check(tooltip[1] == "Mining" and tooltip[2] == "Skill: 300 / 300",
     "the gathering circle retains its own skill after reordering")
+tooltip = {}; details[3].scripts.OnEnter()
+check(tooltip[1] == "Armory", "the armory tooltip uses a concise title without repeating the player's name")
 GameTooltip.AddLine = addLine
 check(details[1].icon.mask and details[2].icon.mask and details[3].icon.mask,
     "all three icons use native circular portrait masks")
@@ -110,8 +116,13 @@ for _, size in ipairs({{500, 325}, {580, 360}, {700, 420}, {800, 540}}) do
         previous = b.point[4]
         check(width == height and -b.point[5] + height < -form.class.point[3], "circular controls fit above class and role fields")
     end
-    check(-form.spec.point[3] + form.spec:GetHeight() < form:GetHeight() - 58,
-        "profession circles leave enough space for the existing editor actions at every supported size")
+    check(-form.spec.point[3] + form.spec:GetHeight() <= -form.offSpec.point[3]
+        and -form.offSpec.point[3] + form.offSpec:GetHeight() < form:GetHeight(),
+        "both spec icon rows fit without overlap at every supported size")
+    local ax, ay, aw, ah = form.assist:GetRect()
+    local px, py, pw, ph = details[3]:GetRect()
+    check(ax + aw <= px + 0.1 or px + pw <= ax + 0.1 or ay + ah <= py + 0.1 or py + ph <= ay + 0.1,
+        "the stacked assist control clears the armory circle at every supported size")
 end
 open(2); UI.teamButtons[2]:Click()
 check(not f:IsShown() and not f.name, "switching teams closes the copy window")

@@ -66,6 +66,7 @@ function Invites:Start(team)
     if #run.queue == 0 then return false, "No online players to invite / self, grouped and offline players skipped" end
     if state.raid and state.size >= state.capacity then return false, "Your raid is full" end
     self.run = run
+    if addon.Assisting then addon.Assisting:Select(team) end
     self:Publish("Inviting " .. M.TeamName(self.core.db, team))
     self:Tick()
     return true

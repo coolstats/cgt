@@ -15,12 +15,12 @@ check(C.db.records[101][3] == name and C.db.records[101][4] == 1 and not C:Resol
     "manual guest is saved without inserting a fake guild member")
 check(not f:IsShown() and not f.db and f.edit:GetText() == "" and UI.draft and UI.inspector.name:GetText():find("Guest", 1, true),
     "adding drops the form's temporary context and opens that guest's assignment editor")
-check(UI.inspector.role.enabled and not UI.inspector.auto.enabled, "officers can edit guest roles without offering unsupported guild-only spec requests")
-UI.inspector.role.buttons[3]:Click(); UI.inspector.spec:Choose(2)
+check(UI.inspector.role.enabled and not UI.inspector.auto, "officers can edit guest roles without a spec-request button")
+UI.inspector.role.buttons[3]:Click(); UI.inspector.spec.buttons[2]:Click()
 check(C.db.records[101][5] == 3 and C.db.records[101][6] == 2 and UI.rows[1].icon:GetTexture() == M.SpecIcon(1, 2),
     "guest role and specialization save and display through the normal inspector")
 check(UI.rows[1]:GetAlpha() == 1, "a guest row is fully readable")
-UI.inspector.move:Choose(3)
+UI:Move(3)
 check(C.db.records[101][3] == "" and C.db.records[111][3] == name, "moving a guest clears the previous slot")
 check(C:SaveSlot(2, 1, name, 1, 0, 0, true) and C:SetRole(name, 2), "the same guest can raid in another team and have a shared role")
 check(C.db.records[111][5] == 2 and C.db.records[201][5] == 2 and C:RoleFor(name) == 2,

@@ -23,14 +23,35 @@ function Search.Normalize(text)
     return (text:gsub("\195[\128-\191]", accents):lower())
 end
 
+local unassigned = {
+    unassigned = true, available = true, unrostered = true, teamless = true,
+    noteam = true, ["no-team"] = true, ["non-rostered"] = true,
+    ["no team"] = true, ["no roster"] = true, ["no raid team"] = true,
+    ["not assigned"] = true, ["not rostered"] = true, ["without team"] = true,
+    ["free agent"] = true,
+}
+
 function Search.Parse(text)
     local normalized = Search.Normalize(text):match("^%s*(.-)%s*$"):gsub("%s+", " ")
     if normalized == "" then
         return nil, ""
     end
-    local terms = {}
-    for term in normalized:gmatch("%S+") do
-        terms[#terms + 1] = term
+    -- Recognize complete phrases once per query, regardless of filter order.
+    local terms, words = {}, {}
+    for term in normalized:gmatch("%S+") do words[#words + 1] = term end
+    local i = 1
+    while i <= #words do
+        local length = math.min(3, #words - i + 1)
+        while length > 0 and not unassigned[table.concat(words, " ", i, i + length - 1)] do
+            length = length - 1
+        end
+        if length > 0 then
+            terms.unassigned = true
+            i = i + length
+        else
+            terms[#terms + 1] = words[i]
+            i = i + 1
+        end
     end
     return terms, normalized
 end
@@ -49,8 +70,14 @@ end
 
 local roleTerms = {heal = 2, healer = 2, healers = 2, healing = 2,
     tank = 1, tanks = 1, dps = 3, damage = 3, damager = 3}
-function Search.Matches(member, terms, roleFor, professionsFor)
+function Search.Matches(member, terms, roleFor, professionsFor, teamsFor)
     if not Search.CanRead(member) then return false end
+    if terms.unassigned then
+        -- A missing database or an unreadable name cannot prove availability.
+        if type(teamsFor) ~= "function" or type(member.name) ~= "string" or member.name == ""
+            or teamsFor(member.name) ~= "" then return false end
+        if #terms == 0 then return true end
+    end
     if type(roleFor) ~= "function" then roleFor = nil end
     if type(professionsFor) ~= "function" then professionsFor = nil end
     local classInfo = member.classID and C_CreatureInfo.GetClassInfo(member.classID)

@@ -1,6 +1,7 @@
 -- WoW API/UI simulation. This exercises the actual Core and UI modules; it does
 -- not claim to verify pixels or real-client protected-frame behavior.
 local checks, frames, timers, clock, messages = 0, {}, {}, 0, {}
+SlashCmdList = {}
 local mouseX, mouseY = 100, 100
 local function check(value, why) checks = checks + 1; assert(value, why or ("check " .. checks)) end
 local F = {}; F.__index = F
@@ -62,6 +63,7 @@ function F:GetRect()
     return (left + x) * ratio + dx - ownX, (bottom + y) * ratio + dy - ownY, width, height
 end
 function F:SetScale(value) self.scale = value end
+function F:GetScale() return self.scale or 1 end
 function F:SetAlpha(value) self.alpha = value end
 function F:GetAlpha() return self.alpha or 1 end
 function F:IsMouseOver() return self.hover or false end
@@ -86,7 +88,11 @@ function F:HookScript(event, callback)
         callback(...)
     end
 end
-function F:RegisterEvent(event) self.events[event] = true end
+function F:RegisterEvent(event)
+    assert(event ~= "UNIT_GUILD", "Unknown client event UNIT_GUILD")
+    self.events[event] = true
+end
+function F:UnregisterEvent(event) self.events[event] = nil end
 function F:UnregisterAllEvents() self.events = {} end
 function F:SetEnabled(enabled) self.enabled = not not enabled end
 function F:IsEnabled() return self.enabled ~= false end
@@ -98,6 +104,12 @@ function F:Click() if self.enabled ~= false and self.scripts.OnClick then self.s
 function F:SetChecked(value) self.checked = value end
 function F:GetChecked() return self.checked end
 function F:SetTexture(value) self.texture = value; return true end
+function F:SetBlendMode(value) self.blendMode = value end
+function F:SetVertexColor(...) self.vertexColor = {...} end
+function F:SetDesaturated(value) self.desaturated = value end
+function F:SetScrollChild(child) self.scrollChild = child end
+function F:SetVerticalScroll(value) self.verticalScroll = value end
+function F:GetValue() return self.value or 0 end
 function F:SetColorTexture(...) self.color = {...} end
 function F:GetTexture() return self.texture end
 function F:SetMinMaxValues(low, high) self.min, self.max = low, high end
@@ -112,7 +124,7 @@ function F:GenerateMenu()
     local options = self.options
     local root = {CreateRadio = function(_, text, selected, callback, value)
         options[#options + 1] = {text = text, selected = selected, callback = callback, value = value}
-    end}
+    end, CreateButton = function(_, text, callback) options[#options + 1] = {text = text, callback = callback} end}
     self.menuGenerator(self, root)
 end
 function F:Choose(value)
@@ -122,14 +134,15 @@ function F:Choose(value)
     error("No matching menu choice")
 end
 for _, method in ipairs({"SetAutoFocus", "SetMaxLetters", "SetTextInsets", "SetJustifyH", "SetWordWrap", "SetFont",
-    "SetNumeric",
+    "SetNumeric", "SetMovable", "StartMoving", "StopMovingOrSizing", "SetResizable", "SetResizeBounds", "StartSizing", "SetNormalTexture", "SetPushedTexture",
     "EnableMouse", "EnableMouseWheel", "SetBackdrop", "SetBackdropColor",
     "SetBackdropBorderColor", "SetClampedToScreen", "SetAllPoints", "SetHighlightTexture",
     "SetTexCoord", "SetCheckedTexture", "SetFontObject", "SetClipsChildren", "SetValueStep", "SetObeyStepOnDrag",
-    "RegisterForClicks"}) do F[method] = function() end end
+    "RegisterForClicks", "SetHitRectInsets"}) do F[method] = function() end end
 function CreateFrame(kind, name, parent, template)
     local f = setmetatable({kind = kind, parent = parent, template = template, shown = true,
         scripts = {}, events = {}, children = {}}, F)
+    if name then _G[name] = f end
     frames[#frames + 1] = f
     if parent then parent.children[#parent.children + 1] = f end
     if template == "CommunitiesFrameTabTemplate" then
@@ -214,10 +227,10 @@ for _, class in pairs(classes) do
     CLASS_ICON_TCOORDS[class:upper()] = {0, 1, 0, 1}
 end
 local roster = {
-    {name = "Master-Realm", guid = "Player-1-00000001", rank = 0, classID = 1, online = true},
-    {name = "Officer-Realm", guid = "Player-1-00000002", rank = 1, classID = 2, online = true},
-    {name = "Raider-Realm", guid = "Player-1-00000003", rank = 4, classID = 8, online = true},
-    {name = "Sleeper-Realm", guid = "Player-1-00000004", rank = 4, classID = 5, online = false},
+    {name = "Master-Realm", guid = "Player-1-00000001", rank = 0, classID = 1, level = 60, online = true},
+    {name = "Officer-Realm", guid = "Player-1-00000002", rank = 1, classID = 2, level = 60, online = true},
+    {name = "Raider-Realm", guid = "Player-1-00000003", rank = 4, classID = 8, level = 60, online = true},
+    {name = "Sleeper-Realm", guid = "Player-1-00000004", rank = 4, classID = 5, level = 60, online = false},
 }
 local player, guild, normalizedRealm = roster[1], 12345, "Realm"
 function GetNormalizedRealmName() return normalizedRealm end
@@ -227,7 +240,7 @@ function IsInGuild() return guild ~= nil end
 function GetNumGuildMembers() return guild and #roster or 0 end
 function GetGuildRosterInfo(index)
     local r = roster[index]
-    return r.name, "Rank " .. r.rank, r.rank, 60, classes[r.classID], "City", "", "", r.online, 0,
+    return r.name, "Rank " .. r.rank, r.rank, r.level, classes[r.classID], "City", "", "", r.online, 0,
         classes[r.classID]:upper(), 0, 0, false, false, 0, r.guid
 end
 function GuildControlGetRankName(index) return ({"Guild Master", "Officer", "Veteran", "Raider", "Member"})[index] end
@@ -284,10 +297,12 @@ local function pointAt(frame, fx, fy)
     local scale = frame:GetEffectiveScale()
     mouseX, mouseY = (x + w * (fx or 0.5)) * scale, (y + h * (fy or 0.5)) * scale
 end
-for _, file in ipairs({"Model", "Sync", "Core"}) do assert(loadfile("raid_teams/ForeverRaidTeams/" .. file .. ".lua"))("ForeverRaidTeams", addon) end
+for _, file in ipairs({"Model", "Sync", "Core", "Recipes"}) do assert(loadfile("raid_teams/ForeverRaidTeams/" .. file .. ".lua"))("ForeverRaidTeams", addon) end
 local coreEvents = frames[#frames]
 assert(loadfile("raid_teams/ForeverRaidTeams/Invites.lua"))("ForeverRaidTeams", addon)
 assert(loadfile("raid_teams/ForeverRaidTeams/Groups.lua"))("ForeverRaidTeams", addon)
+assert(loadfile("raid_teams/ForeverRaidTeams/Assistants.lua"))("ForeverRaidTeams", addon)
+assert(loadfile("raid_teams/ForeverRaidTeams/Attendance.lua"))("ForeverRaidTeams", addon)
 local C, M = addon.Core, addon.Model
 coreEvents.scripts.OnEvent(coreEvents, "PLAYER_LOGIN")
 check(C.me == C:Resolve("Master") and C:CanEdit() and C:IsLeader(), "core uses current authoritative guild rank")
@@ -300,18 +315,8 @@ C:RefreshGuild()
 check(lookups == 0, "guild refresh reuses the class lookup instead of querying every class for every member")
 C_CreatureInfo.GetClassInfo = classAPI
 check(#C.ordered == 4 and C:Resolve("Sleeper").online == false, "offline members available")
-local carried, apiFailure = 0, false
-C_Item = {GetItemCount = function(id, bank, uses, reagent, account)
-    check(id == 16309 and not bank and not uses and not reagent and not account, "readiness excludes all bank storage")
-    if apiFailure then error("inventory API unavailable") end
-    return carried
-end}
-check(C:OwnOnyxiaStatus() == 0, "empty carried inventory is not ready")
-carried = 1
-check(C:OwnOnyxiaStatus() == 1, "carried Drakefire Amulet reports ready")
-apiFailure = true
-check(C:OwnOnyxiaStatus() == 2, "unavailable inventory API reports unknown")
-apiFailure = false
+C_Item = {}
+check(C.OwnOnyxiaStatus == nil, "the retired necklace check does not read player inventory")
 
 -- Load UI before Blizzard_Communities exists, then create native frame fixture.
 assert(loadfile("raid_teams/ForeverRaidTeams/UI.lua"))("ForeverRaidTeams", addon)
@@ -361,6 +366,40 @@ if arg[2] == "professions" then
     assert(loadfile("raid_teams/ForeverRaidTeams/Professions.lua"))("ForeverRaidTeams", addon)
     assert(loadfile("raid_teams/tests/professions.lua"))({cf = cf, C = C, M = M, addon = addon, frames = frames, F = F,
         advance = advance, nativeGuard = nativeGuard, coreEvents = coreEvents})
+    return
+end
+if arg[2] == "attendance" then
+    uiLoader.scripts.OnEvent(uiLoader, "ADDON_LOADED", "Blizzard_Communities")
+    assert(loadfile("raid_teams/tests/attendance.lua"))({C = C, M = M, UI = addon.UI, addon = addon, frames = frames, cf = cf, advance = advance})
+    return
+end
+if arg[2] == "onboarding" then
+    assert(loadfile("raid_teams/ForeverRaidTeams/Onboarding.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/tests/onboarding.lua"))({C = C, M = M, addon = addon, frames = frames, advance = advance, coreEvents = coreEvents})
+    return
+end
+if arg[2] == "statistics" then
+    uiLoader.scripts.OnEvent(uiLoader, "ADDON_LOADED", "Blizzard_Communities")
+    assert(loadfile("raid_teams/ForeverRaidTeams/Professions.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/Statistics.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/tests/statistics.lua"))({cf = cf, C = C, M = M, UI = addon.UI, addon = addon, frames = frames, F = F, advance = advance, coreEvents = coreEvents, roster = roster})
+    return
+end
+if arg[2] == "leader" or arg[2] == "raid_cooldowns" then
+    uiLoader.scripts.OnEvent(uiLoader, "ADDON_LOADED", "Blizzard_Communities")
+    assert(loadfile("raid_teams/ForeverRaidTeams/Schedule.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/RaidLoot.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/Consumables.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/RaidLeader.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/RaidUsage.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/RaidCooldowns.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/RaidLeaderView.lua"))("ForeverRaidTeams", addon)
+    if arg[2] == "raid_cooldowns" then
+        assert(loadfile("raid_teams/tests/raid_cooldowns.lua"))(addon, advance)
+        return
+    end
+    assert(loadfile("raid_teams/tests/leader.lua"))({cf = cf, C = C, M = M, UI = addon.UI, addon = addon, frames = frames,
+        advance = advance, coreEvents = coreEvents})
     return
 end
 if arg[2] == "guests" then
@@ -435,13 +474,37 @@ for _, member in ipairs(UI.matches) do check(member.name ~= roster[3].name, "ass
 UI:Edit(1)
 check(UI.inspector:IsVisible() and not UI.browser:IsShown(), "occupied position opens inline inspector")
 UI.inspector.role.buttons[3]:Click()
-UI.inspector.spec:Choose(3)
+UI.inspector.spec.buttons[3]:Click()
 check(C:RoleFor(roster[3].name) == 3 and C.db.records[101][6] == 3, "shared role and spec changes save immediately")
 check(UI.rows[1].icon:GetTexture() == M.SpecIcon(8, 3), "assigned spec uses its talent-tree icon")
+check(not UI.inspector.auto and not UI.inspector.move and not UI.inspector.remove,
+    "the three redundant inspector controls are removed")
+local mainRecord, mainRole = C.db.records[101], C:RoleFor(roster[3].name)
+UI.inspector.offSpec.buttons[2]:Click()
+check(C:OffSpecFor(roster[3].name, 8) == 2 and UI.inspector.offSpec.buttons[2].selected:IsShown()
+    and C.db.records[101] == mainRecord and C:RoleFor(roster[3].name) == mainRole,
+    "off-spec icon clicks save without changing the main spec, role or roster record")
+UI.inspector.offSpec.buttons[2]:Click()
+check(C:OffSpecFor(roster[3].name, 8) == 0 and not UI.inspector.offSpec.buttons[2].selected:IsShown(), "clicking the selected off-spec clears it")
+UI.inspector.offSpec.buttons[1]:Click()
+UI.inspector.spec.buttons[3]:Click()
+check(C.db.records[101][6] == 0 and UI.rows[1].icon:GetTexture() == "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes"
+    and C:OffSpecFor(roster[3].name, 8) == 1, "clearing main spec restores the class icon while keeping off-spec independent")
+UI.inspector.spec.buttons[3]:Click()
+local glyphs = UI.inspector.offSpec.buttons
+check(glyphs[1].icon:GetTexture() == M.SpecIcon(8, 1) and glyphs[3].icon:GetTexture() == M.SpecIcon(8, 3), "all three spec buttons use the selected class's talent icons")
+local offSpecMe = C.me; C.me = C:Resolve(roster[3].name); UI:Refresh()
+glyphs[2]:Click()
+check(not glyphs[2]:IsEnabled() and C:OffSpecFor(roster[3].name, 8) == 1
+    and not C:SetOffSpec(roster[3].name, 8, 2), "non-officers cannot edit roster off-specs")
+C.me = offSpecMe; UI:Refresh()
 check(UI.rows[1].name:GetText() == "Raider", "saved row renders guild player")
 check(C:SaveSlot(1, 7, roster[3].name, 8, 4, 2), "move player to another group")
 check(C.db.records[101][3] == "" and C.db.records[107][3] == roster[3].name, "move clears previous position")
 check(C:SaveSlot(2, 1, roster[3].name, 8, 4, 1), "same player may join another team")
+UI.teamButtons[2]:Click(); UI:Edit(1)
+check(UI.draft.offSpec == 1 and C:OffSpecFor(roster[3].name, 5) == 0, "off-spec follows a player across teams but never leaks onto another class")
+UI.teamButtons[1]:Click()
 check(not C:SaveSlot(1, 1, "Outsider-Realm", 8, 4, 1), "non-guild assignment rejected")
 check(not C:SaveSlot(1, 21, roster[3].name, 8, 4, 1) and not C:RemoveSlot(1, 21), "20-slot limit enforced beneath UI")
 UI.rows[7]:Click()
@@ -464,13 +527,46 @@ UI:CancelDrag(); UI:CloseEditor()
 check(C:Rename(1, "Thursday Raid"), "team renamed")
 check(UI.teamButtons[1].text:GetText():find("Thursday Raid", 1, true), "renamed team rendered")
 check(not C:Rename(1, "Bad|name"), "unsafe team name rejected")
+do
+    local master, before = C.me, C.db.records[100]
+    for team = 1, 4 do
+        check(M.TeamColor(C.db, team).id == team and UI.teamButtons[team].text.color[1] == M.teamColors[team].r,
+            "team tabs have distinct defaults before choosing colors")
+    end
+    UI.rename:Click()
+    local box = UI.renameBox
+    check(box:IsVisible() and #box.swatches == 16 and box.swatches[1].check:IsShown(), "edit team shows current color")
+    box.swatches[6]:Click()
+    check(box.colorID == 6 and box.swatches[6].check:IsShown() and not box.swatches[1].check:IsShown()
+        and box.edit.color[2] == M.teamColors[6].g and C.db.records[100] == before, "selection previews locally")
+    box.cancel:Click()
+    check(not box:IsShown() and not box.db and C.db.records[100] == before, "cancel discards color preview")
+    UI.rename:Click(); box.swatches[5]:Click(); box.save:Click()
+    local color = M.teamColors[5]
+    check(not box:IsShown() and M.TeamColor(C.db, 1) == color and M.TeamColor(C.db, 2).id == 2,
+        "save changes one team only")
+    check(UI.teamButtons[1].line.color[2] == color.g and UI.teamButtons[1].fill.color[3] == color.b
+        and UI.title.color[2] == color.g, "active title, line and fill match")
+    assert(C:Rename(1, "Thursday Raid"))
+    check(M.TeamColor(C.db, 1) == color, "a name-only edit retains the chosen color")
+    UI.rename:Click(); box.swatches[3]:Click()
+    C.me = C:Resolve("Raider"); UI:Refresh()
+    check(not box:IsShown() and not UI.rename:IsEnabled() and not C:Rename(1, "Forged", 2),
+        "losing officer permission cancels the draft and prevents color changes")
+    C.me = master; UI:Refresh()
+    UI.rename:Click(); box.swatches[4]:Click()
+    assert(C:Rename(1, "Thursday Raid", 8))
+    box.save:Click()
+    check(not box:IsShown() and M.TeamColor(C.db, 1).id == 8, "a stale draft cannot overwrite an incoming team edit")
+    check(not C:Rename(1, "Thursday Raid", 17), "reject invalid palette IDs")
+end
 check(UI.access == nil and C.SetEditorRank == nil, "access dropdown and configurable editing API removed")
 local oldPolicy = C.db.policy
 C.db.policy = {999, C.me.guid, 9}
 check(not C:CanEdit(C:Resolve(roster[3].name)), "legacy policy cannot grant lower-rank editing")
 C.db.policy = oldPolicy
 UI:Edit(7)
-UI.inspector.auto:Click()
+UI:UseReport()
 check(UI.autoRequest, "requests live player report")
 advance(3)
 C.sync:Receive("ForeverTeams2", "P|12345|Raider-Realm|8|1|4", "GUILD", "Raider-Realm")
@@ -481,7 +577,7 @@ UI:Edit(2)
 UI.browser.search:SetText("")
 for _, b in ipairs(UI.browser.rows) do if b.member and b.member.name == player.name then b.plus:Click(); break end end
 UI:Edit(2)
-UI.inspector.auto:Click()
+UI:UseReport()
 check(UI.draft.spec == 2 and not UI.autoRequest, "own spec report works without a self-message round trip")
 check(UI.rows[2].icon:GetTexture() == "Interface\\Icons\\Ability_Warrior_InnerRage", "Fury uses the Fury icon")
 UI:CloseEditor()
@@ -862,7 +958,7 @@ check(C.db.records[401] and C.db.records[401][3] == "Jump Scared" and M.Count(C.
 UI:Edit(1)
 UI.inspector.role.buttons[3]:Click()
 check(C:RoleFor("Jump Scared") == 3, "realmless assignment role can be edited")
-UI.inspector.move:Choose(2)
+UI:Move(2)
 check(C.db.records[401][3] == "" and C.db.records[406][3] == "Jump Scared", "realmless player moves without duplicating")
 local realmlessUpdate = {C.db.clock + 1, roster[2].guid, "Sleeper", 5, 2, 1}
 C.sync:Receive("ForeverTeams2", M.RecordMessage(C.guild, 407, realmlessUpdate), "GUILD", "Officer")

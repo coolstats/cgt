@@ -107,16 +107,17 @@ local warmedFrames = #ctx.frames
 R:Install(); R:PreparePool()
 check(#ctx.frames == warmedFrames, "repeated preparation and installation allocate nothing")
 cf:SetDisplayMode(COMMUNITIES_FRAME_DISPLAY_MODES.ROSTER); cf:Show()
-check(R.roleHeader:IsVisible() and R.teamHeader == nil and R.roleHeader:GetText() == "Role", "named Role column replaces the improvised role/class header; Team is removed")
+check(R.roleHeader:IsVisible() and R.roleHeader:GetText() == "Role", "Role column keeps its own header")
 check(R.roleHeader.point[1] == "BOTTOMLEFT" and R.roleHeader.point[2] == R.headerLevel,
     "Role header anchors to the actual bottom header row, not the top of its 60-pixel container")
 check(R.professionHeader:IsVisible() and R.professionHeader:GetText() == "Prof."
     and R.professionHeader.point[2] == R.roleHeader, "named profession column sits beside Role")
-check(R.headerClass.point[2] == R.professionHeader and R.headerClass:GetID() == 2, "native Class header keeps its sorting ID after both addon columns")
-check(row.Class.point[4] == 100 and row.NameFrame.point[4] == 18, "role and professions have full-width columns; native name anchor is untouched")
+check(R.teamHeader:IsVisible() and R.teamHeader:GetText() == "Team" and R.headerClass.point[2] == R.teamHeader
+    and R.teamHeader.point[2] == R.professionHeader and R.headerClass:GetID() == 2, "native Class header keeps its sorting ID after all addon columns")
+check(row.Class.point[4] == 146 and row.NameFrame.point[4] == 18, "role, professions and team have full-width columns; native name anchor is untouched")
 check(row.Note.point[4] == -4, "public notes keep their original right edge")
 local widget = R.widgets[row]
-check(widget.name == raider.name and widget.unset:IsShown(), "unassigned role has an explicit placeholder")
+check(widget.name == raider.name and widget.unset:IsShown() and widget.team:GetText() == "-", "unassigned role and team have explicit placeholders")
 check(widget.unset:GetText() == "+" and widget.unset.color[2] == 0.87 and widget.prof.empty:GetText() == "+"
     and widget.prof.empty.color[2] == 0.87, "empty roles and professions have small green plus affordances for officers")
 check(widget.prof.empty:IsShown() and not widget.prof.icons[1]:IsShown() and not widget.prof.icons[2]:IsShown(),
@@ -155,8 +156,8 @@ check(widget.icon.atlas == "roleicon-tiny-healer" and C.db.roles[raider.guid][3]
     "ledger change updates the visible native-row icon")
 check(list.ScrollBox.provider == nativeProvider, "metadata never replaces the native roster provider")
 list.ColumnDisplay:LayoutColumns(columns)
-check(R.headerClass.point[2] == R.professionHeader and R.professionHeader.point[2] == R.roleHeader,
-    "a direct native header-pool rebuild restores both addon columns before returning")
+check(R.headerClass.point[2] == R.teamHeader and R.teamHeader.point[2] == R.professionHeader and R.professionHeader.point[2] == R.roleHeader,
+    "a direct native header-pool rebuild restores all addon columns before returning")
 local guildMembers = C.members
 C.members = {}; R:Refresh()
 check(widget.icon.atlas == "roleicon-tiny-healer", "first paint can use the saved GUID role before the guild API cache arrives")
@@ -175,17 +176,25 @@ C.members, C.db.roles[raider.guid], C.indexClock = {}, nil, nil
 R:Refresh()
 check(widget.icon.atlas == "roleicon-tiny-dps" and widget.spec:GetTexture() == M.SpecIcon(8, 1),
     "legacy assignment roles/specs paint from the bounded name index before the native guild cache arrives")
+check(widget.team:GetText() == "|cffFFD152H|r/|cff55C1FFJ|r", "team initials work while the guild cache is loading")
 C.members, C.db.roles[raider.guid], C.indexClock = savedMembers, savedRole, nil
 R:Refresh()
 local savedDB = C.db
 C.db = nil; R:Refresh()
-check(R.roleHeader:IsShown() and widget.unset:GetText() == "?", "column geometry is available independently of late guild database initialization")
+check(R.roleHeader:IsShown() and widget.unset:GetText() == "?" and widget.team:GetText() == "", "column geometry is available independently of late guild database initialization")
 C.db = savedDB; R:Refresh()
-check(widget.team == nil and C:TeamsFor(raider.name) == "TH/TJ", "memberships remain available without drawing Team controls")
+check(widget.team:GetText() == "|cffFFD152H|r/|cff55C1FFJ|r" and C:TeamsFor(raider.name) == "H/J", "two memberships show in roster order")
+assert(C:SaveSlot(3, 1, raider.name, 8, 4, 1))
+assert(C:SaveSlot(4, 1, raider.name, 8, 4, 1))
+check(widget.team:GetText() == "|cffFFD152H|r|cff55C1FFJ|r|cff58EBACC|r|cffC399FF4|r", "all four memberships fit in the compact column")
+assert(C:RemoveSlot(3, 1)); assert(C:RemoveSlot(4, 1))
 C:Rename(2, "Team C")
-check(C:TeamsFor(raider.name) == "TH/TC", "renaming invalidates the cached membership index")
+check(C:TeamsFor(raider.name) == "H/C" and widget.team:GetText() == "|cffFFD152H|r/|cff55C1FFC|r", "renaming invalidates the cached membership index")
+assert(C:Rename(1, "Team hoof", 5))
+check(widget.team:GetText() == "|cffFF7777H|r/|cff55C1FFC|r" and C:TeamsFor(raider.name) == "H/C",
+    "a color-only edit updates just its own initial and preserves plain lookup data")
 C:RemoveSlot(2, 1)
-check(C:TeamsFor(raider.name) == "TH" and C:RoleFor(raider.name) == 2, "removing membership updates the index without removing the character role")
+check(C:TeamsFor(raider.name) == "H" and widget.team:GetText() == "|cffFF7777H|r" and C:RoleFor(raider.name) == 2, "removing membership updates the index without removing the character role")
 check(widget.spec:GetTexture() == M.SpecIcon(8, 1) and row.Class:GetAlpha() == 0, "default roster overlays an assigned spec without altering native icon data")
 C:SaveSlot(1, 1, raider.name, 8, 4, 0)
 check(not widget.spec:IsShown() and row.Class:GetAlpha() == 1, "clearing the spec reveals the default class icon")
@@ -207,8 +216,7 @@ local before = M.RoleDigest(C.db)
 check(not C:SetRole(officer.name, 1) and M.RoleDigest(C.db) == before, "ordinary member cannot set another member role directly")
 local denied = description()
 R:AppendMenu(denied, officer.name)
-check(#denied.items == 2 and menuItem(denied, "Whisper") and menuItem(denied, "Ask Onyxia readiness"),
-    "member can whisper or ask readiness without gaining role editing")
+check(#denied.items == 1 and menuItem(denied, "Whisper"), "ordinary members retain Whisper without role editing")
 menuItem(root, "Raid role").items[3].callback() -- The old officer menu is still bound to the raider's own character.
 check(C:RoleFor(raider.name) == 2, "menu authorization is evaluated at click time")
 C.me = master
@@ -219,7 +227,7 @@ C.me = master
 
 -- Recycled rows must never retain the previous member's badge or role target.
 row.info = {name = officer.name}; initialized(row)
-check(widget.name == officer.name and not widget.spec:IsShown(), "recycled row clears the previous spec target")
+check(widget.team:GetText() == "-" and widget.name == officer.name and not widget.spec:IsShown(), "recycled row clears the previous spec target")
 check(widget.prof.empty:IsShown() and not widget.prof.icons[1]:IsShown() and not widget.prof.icons[2]:IsShown(),
     "recycling a native row cannot retain another character's profession icons")
 widget.role.scripts.OnClick(); menuItem(lastMenu, "Raid role").items[3].callback()
@@ -240,7 +248,7 @@ R:Refresh()
 check(R.stateEvents.events.ADDON_RESTRICTION_STATE_CHANGED and R.stateEvents.events.GUILD_ROSTER_UPDATE,
     "visible roster listens for restriction and data availability changes")
 lockdown = true; R:Refresh()
-check(R.roleHeader:IsShown() and widget.name == nil and widget.unset:GetText() == "?" and row.Class.point[4] == 100 and not widget.prof:IsShown(),
+check(R.roleHeader:IsShown() and widget.name == nil and widget.unset:GetText() == "?" and row.Class.point[4] == 146 and widget.team:GetText() == "" and not widget.prof:IsShown(),
     "chat lockdown keeps column geometry stable and shows an honest unknown without reading protected identities")
 R.stateEvents.scripts.OnEvent(R.stateEvents, "PLAYER_REGEN_ENABLED")
 check(widget.unset:GetText() == "?", "combat ending does not assume chat restrictions have already lifted")
@@ -273,7 +281,7 @@ list.extraGuildColumnIndex = 1; row.guildColumnIndex = 1; row.Note:SetWidth(93);
 check(not widget.role:IsShown() and row.Note:GetWidth() == 93, "native extra-column layouts keep their original note geometry")
 list.extraGuildColumnIndex, row.guildColumnIndex = nil, nil; R:Refresh()
 list.expandedDisplay = false; row.Class:Hide(); R:Refresh()
-check(not R.roleHeader:IsShown() and not R.professionHeader:IsShown() and row.Class.point[4] == 8,
+check(not R.roleHeader:IsShown() and not R.professionHeader:IsShown() and not R.teamHeader:IsShown() and row.Class.point[4] == 8,
     "compact community rows hide addon columns and keep their native class placement")
 list.expandedDisplay = true; row.Class:Show(); R:Refresh()
 local realRecords, reads = C.db.records, 0
@@ -282,11 +290,9 @@ C.indexClock = nil
 for i = 1, 1000 do C:RoleFor("Sleeper"); C:TeamsFor("Sleeper") end
 check(reads == 88, "role/membership lookups build one index of 80 slots and four names instead of rescanning every lookup")
 C.db.records = realRecords; C.indexClock = nil
-local printed
-DEFAULT_CHAT_FRAME = {AddMessage = function(_, value) printed = value end}
-local readiness = description(); R:AppendMenu(readiness, C.me.name)
-menuItem(readiness, "Ask Onyxia readiness").callback()
-check(printed and printed:find("Drakefire Amulet carried", 1, true), "right-click readiness action shows an explicit local self-report")
+local actions = description(); R:AppendMenu(actions, C.me.name)
+check(#actions.items == 3 and menuItem(actions, "Whisper") and menuItem(actions, "Raid role")
+    and menuItem(actions, "Edit professions"), "role menus contain only whisper, role and profession actions")
 cf:Hide()
 check(widget.name == nil, "closing the guild window drops role-control targets")
 check(next(R.stateEvents.events) == nil, "hidden roster owns no live state-event subscriptions")

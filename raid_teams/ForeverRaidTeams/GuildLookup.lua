@@ -12,7 +12,7 @@ local function ClickInset() return ForeverRaidRosterAPI and (ForeverRaidRosterAP
 if SlashCmdList then
     SLASH_GUILDLOOKUP1 = "/guildlookup"
     SlashCmdList.GUILDLOOKUP = function()
-        DEFAULT_CHAT_FRAME:AddMessage("Cool Guild Tools 0.9.18: " .. Native.status .. "; " .. Native.panel
+        DEFAULT_CHAT_FRAME:AddMessage("Cool Guild Tools 0.9.67: " .. Native.status .. "; " .. Native.panel
             .. "; secure clicks " .. Native.clicks .. "; addon clicks " .. Native.attempts)
     end
 end
@@ -141,7 +141,7 @@ OnRosterRefreshed = function()
         if member and not member.professionHeaderId then
             total = total + 1
             local api = ForeverRaidRosterAPI
-            if Search.Matches(member, terms, api and api.Role, api and api.Professions) then
+            if Search.Matches(member, terms, api and api.Role, api and api.Professions, api and api.Teams) then
                 matches = matches + 1
                 results[matches] = member
             end
@@ -321,6 +321,7 @@ local function CreateControls()
         GameTooltip:AddLine("Search name, class, zone, rank, level or public note.", 1, 1, 1)
         GameTooltip:AddLine("Use several words to narrow results, e.g. mage 60.", 1, 1, 1)
         GameTooltip:AddLine("Shared roles: heal, healer, tank, DPS. Professions are searchable too.", 1, 1, 1)
+        GameTooltip:AddLine("Find members without a raid team using unassigned, no team or available.", 1, 1, 1)
         GameTooltip:AddLine("Use Show Offline Members to include offline players.", 1, 1, 1)
         GameTooltip:Show()
     end)

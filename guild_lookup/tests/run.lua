@@ -228,6 +228,19 @@ assignedRole = 1
 check(Search.Matches(papa, Search.Parse("tank"), roleFor) and not Search.Matches(papa, Search.Parse("healer"), roleFor), "tank and healer are exclusive ledger roles")
 check(not Search.Matches(papa, Search.Parse("heal")), "missing role data is never guessed from class or notes")
 check(Search.Matches(papa, Search.Parse("alchemy 300"), nil, function() return "Alchemy 300" end), "shared profession metadata is searchable")
+local function assigned() return "J" end
+local function absent() return "" end
+local noTeam = Search.Parse("no team")
+check(not Search.Matches(papa, noTeam) and not Search.Matches(papa, noTeam, nil, nil, function() return nil end),
+    "missing assignment data never marks a player as unassigned")
+check(not Search.Matches({name = "Available", memberNote = "no team"}, noTeam, nil, nil, assigned),
+    "availability follows the roster even if a note says otherwise")
+check(Search.Matches(papa, Search.Parse("mage not rostered 60"), nil, nil, absent),
+    "availability phrases can appear between other filters")
+check(not Search.Matches(papa, Search.Parse("mage unassigned 59"), nil, nil, absent),
+    "unassigned still applies all other terms")
+check(Search.Matches({name = "Teamster"}, Search.Parse("team"), nil, nil, assigned),
+    "ordinary team substrings remain searchable")
 
 -- Start before Blizzard_Communities loads, then deliver ADDON_LOADED twice.
 assert(loadfile("raid_teams/ForeverRaidTeams/GuildLookup.lua"))("ForeverRaidTeams", addon)
@@ -381,7 +394,8 @@ typeQuery("mage")
 check(list.ScrollBox:GetDataProvider() == preservedProvider, "typing and scrolling never replace native data")
 if arg[2] then
     assert(loadfile("guild_lookup/tests/rank.lua"))({nativePath = arg[2], list = list, addon = addon,
-        check = check, query = typeQuery, edit = edit, frames = frames, Frame = Frame})
+        check = check, query = typeQuery, edit = edit, frames = frames, Frame = Frame,
+        removalXML = arg[3], dialogDefinitions = arg[4]})
     frameCount = #frames -- Include the fixed stock details-panel test fixture.
 end
 assert(loadfile("guild_lookup/tests/native.lua"))({list = list, addon = addon, check = check,
