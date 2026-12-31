@@ -98,6 +98,7 @@ function F:SetEnabled(enabled) self.enabled = not not enabled end
 function F:IsEnabled() return self.enabled ~= false end
 function F:Disable() self:SetEnabled(false) end
 function F:SetFocus() self.focus = true end
+function F:SetAltArrowKeyMode(value) self.altArrow=value end
 function F:ClearFocus() self.focus = false end
 function F:HighlightText() self.highlighted = true end
 function F:Click() if self.enabled ~= false and self.scripts.OnClick then self.scripts.OnClick(self) end end
@@ -113,6 +114,8 @@ function F:GetValue() return self.value or 0 end
 function F:SetColorTexture(...) self.color = {...} end
 function F:GetTexture() return self.texture end
 function F:SetMinMaxValues(low, high) self.min, self.max = low, high end
+function F:SetOrientation(value) self.orientation = value end
+function F:SetThumbTexture(texture) self.thumb = texture end
 function F:SetValue(value)
     self.value = math.max(self.min or 0, math.min(self.max or 0, value))
     if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, self.value) end
@@ -133,9 +136,16 @@ function F:Choose(value)
     for _, entry in ipairs(self.options) do if entry.value == value then entry.callback(value); return end end
     error("No matching menu choice")
 end
-for _, method in ipairs({"SetAutoFocus", "SetMaxLetters", "SetTextInsets", "SetJustifyH", "SetWordWrap", "SetFont",
+function F:SetFont(path, size, flags)
+    self.fontPath, self.fontSize, self.fontFlags = path, size, flags
+    return true
+end
+function F:GetFont() return self.fontPath or "Fonts\\FRIZQT__.TTF", self.fontSize or 12, self.fontFlags or "" end
+function F:SetJustifyH(value) self.justifyH=value end
+function F:SetJustifyV(value) self.justifyV=value end
+for _, method in ipairs({"SetAutoFocus", "SetMaxLetters", "SetTextInsets", "SetWordWrap",
     "SetNumeric", "SetMovable", "StartMoving", "StopMovingOrSizing", "SetResizable", "SetResizeBounds", "StartSizing", "SetNormalTexture", "SetPushedTexture",
-    "EnableMouse", "EnableMouseWheel", "SetBackdrop", "SetBackdropColor",
+    "EnableMouse", "EnableMouseWheel", "SetBackdrop", "SetBackdropColor", "SetShadowColor", "SetShadowOffset",
     "SetBackdropBorderColor", "SetClampedToScreen", "SetAllPoints", "SetHighlightTexture",
     "SetTexCoord", "SetCheckedTexture", "SetFontObject", "SetClipsChildren", "SetValueStep", "SetObeyStepOnDrag",
     "RegisterForClicks", "SetHitRectInsets"}) do F[method] = function() end end
@@ -157,7 +167,11 @@ function F:GetFontString()
     self.fontString = self.fontString or self:CreateFontString()
     return self.fontString
 end
-function F:CreateTexture() return CreateFrame("Texture", nil, self) end
+function F:CreateTexture(_,layer,_,sublevel)
+    local texture = CreateFrame("Texture", nil, self)
+    texture.drawLayer,texture.sublevel = layer,sublevel or 0
+    return texture
+end
 function F:CreateMaskTexture() return CreateFrame("MaskTexture", nil, self) end
 function F:AddMaskTexture(mask) self.mask = mask end
 function hooksecurefunc(object, method, callback)
@@ -271,9 +285,9 @@ GameTooltip = {SetOwner = function() end, AddLine = function() end, Show = funct
 function SetUIPanelAttribute(frame, key, value) frame[key] = value end
 function UpdateUIPanelPositions() end
 local sounds = 0
-SOUNDKIT = {IG_MAINMENU_OPTION_CHECKBOX_ON = 1, GUILD_VAULT_OPEN = 12188}
+SOUNDKIT = {IG_MAINMENU_OPTION_CHECKBOX_ON = 1, GUILD_VAULT_OPEN = 12188, TALENT_SCREEN_OPEN = 98765}
 local lastSound
-function PlaySound(id) check(id == 1 or id == 12188, "standard UI sound"); sounds = sounds + 1; lastSound = id end
+function PlaySound(id) check(id == 1 or id == 12188 or id == 47615 or id == SOUNDKIT.TALENT_SCREEN_OPEN, "standard UI sound"); sounds = sounds + 1; lastSound = id end
 CommunitiesFrameTabMixin = {OnClick = function(self)
     PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
     self:GetParent():SetDisplayMode(self.displayMode)
@@ -292,6 +306,11 @@ end
 local addon = {}
 UIParent = CreateFrame("Frame")
 UIParent:SetSize(1920, 1080)
+if arg[2] == "commands" then
+    assert(loadfile("raid_teams/tests/commands.lua"))(addon, advance)
+    return
+end
+assert(loadfile("raid_teams/ForeverRaidTeams/Commands.lua"))("ForeverRaidTeams", addon)
 local function pointAt(frame, fx, fy)
     local x, y, w, h = frame:GetRect()
     local scale = frame:GetEffectiveScale()
@@ -361,6 +380,13 @@ if arg[2] == "roster" then
         advance = advance, nativeGuard = nativeGuard, coreEvents = coreEvents})
     return
 end
+if arg[2] == "auto_recipes" then
+    for _, file in ipairs({"AutoProfessions", "Onboarding", "AutoRecipes"}) do
+        assert(loadfile("raid_teams/ForeverRaidTeams/" .. file .. ".lua"))("ForeverRaidTeams", addon)
+    end
+    assert(loadfile("raid_teams/tests/auto_recipes.lua"))(addon, advance)
+    return
+end
 if arg[2] == "professions" then
     uiLoader.scripts.OnEvent(uiLoader, "ADDON_LOADED", "Blizzard_Communities")
     assert(loadfile("raid_teams/ForeverRaidTeams/Professions.lua"))("ForeverRaidTeams", addon)
@@ -378,10 +404,17 @@ if arg[2] == "onboarding" then
     assert(loadfile("raid_teams/tests/onboarding.lua"))({C = C, M = M, addon = addon, frames = frames, advance = advance, coreEvents = coreEvents})
     return
 end
+if arg[2] == "guild_armory" then
+    uiLoader.scripts.OnEvent(uiLoader, "ADDON_LOADED", "Blizzard_Communities")
+    assert(loadfile("raid_teams/tests/guild_armory.lua"))(addon, cf, F, advance)
+    return
+end
 if arg[2] == "statistics" then
     uiLoader.scripts.OnEvent(uiLoader, "ADDON_LOADED", "Blizzard_Communities")
     assert(loadfile("raid_teams/ForeverRaidTeams/Professions.lua"))("ForeverRaidTeams", addon)
     assert(loadfile("raid_teams/ForeverRaidTeams/Statistics.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/Armory.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/ArmoryView.lua"))("ForeverRaidTeams", addon)
     assert(loadfile("raid_teams/tests/statistics.lua"))({cf = cf, C = C, M = M, UI = addon.UI, addon = addon, frames = frames, F = F, advance = advance, coreEvents = coreEvents, roster = roster})
     return
 end
@@ -393,7 +426,9 @@ if arg[2] == "leader" or arg[2] == "raid_cooldowns" then
     assert(loadfile("raid_teams/ForeverRaidTeams/RaidLeader.lua"))("ForeverRaidTeams", addon)
     assert(loadfile("raid_teams/ForeverRaidTeams/RaidUsage.lua"))("ForeverRaidTeams", addon)
     assert(loadfile("raid_teams/ForeverRaidTeams/RaidCooldowns.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/RaidCooldownBar.lua"))("ForeverRaidTeams", addon)
     assert(loadfile("raid_teams/ForeverRaidTeams/RaidLeaderView.lua"))("ForeverRaidTeams", addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/ReadyCheck.lua"))("ForeverRaidTeams", addon)
     if arg[2] == "raid_cooldowns" then
         assert(loadfile("raid_teams/tests/raid_cooldowns.lua"))(addon, advance)
         return
@@ -446,7 +481,54 @@ local beforeSound = sounds
 UI.tab:Click()
 check(sounds == beforeSound + 1, "native tab click plays one sound")
 check(lastSound == 12188, "Raid Rosters uses the guild-bank opening sound")
-check(#UI.rows == 20 and #UI.groups == 4 and #UI.teamButtons == 4, "four teams with four groups of five")
+check(#UI.rows == 25 and #UI.groups == 5 and #UI.teamButtons == 4, "four teams with four groups and a bench")
+check(not UI.browser.list:IsShown() and not UI.matches and not UI.browser.search.focus, "member dropdown starts hidden")
+local filter=UI.browser.offline
+filter:SetChecked(false); filter:Click()
+check(not UI.browser.list:IsShown() and not UI.matches and not UI.offline, "filter leaves closed results hidden")
+filter:SetChecked(true); filter:Click()
+UI:Refresh()
+check(not UI.browser.list:IsShown() and not UI.matches, "refresh respects manual collapse")
+UI.browser.arrow:Click()
+check(UI.browser.list:IsShown(), "arrow opens the member dropdown")
+filter.hover=true
+UI.browser.list.scripts.OnEvent()
+filter:SetChecked(false); filter:Click()
+check(UI.browser.list:IsShown() and UI.matches, "filter keeps open results visible")
+for _,m in ipairs(UI.matches) do check(m.online,"offline members filtered in place") end
+filter:SetChecked(true); filter:Click()
+filter.hover=false
+UI.browser.search:SetText("Raider")
+UI.browser.arrow:Click()
+check(not UI.browser.list:IsShown() and not UI.matches and not UI.browser.search.focus
+    and UI.browser.search:GetText() == "Raider", "arrow dismisses filtered results without losing text")
+UI.browser.arrow:Click()
+check(UI.browser.list:IsShown() and #UI.matches > 0, "arrow reopens filtered results")
+UI.browser.clear:Click()
+UI.browser.arrow:Click()
+check(not UI.browser.list:IsShown(), "arrow closes the unfiltered dropdown without picking a player")
+UI.rows[21]:Click()
+check(UI.browser.list:IsShown() and UI:AssignmentSlot() == 21, "selecting a bench vacancy opens member search")
+UI.browser.search.scripts.OnArrowPressed(nil, "DOWN")
+local reserveName = UI.matches[2].name
+UI.browser.search.scripts.OnTabPressed()
+UI.browser.search.scripts.OnEnterPressed()
+check(UI:Record(21)[3] == reserveName and M.Count(C.db,1) == 0 and not UI.browser.list:IsShown(),
+    "arrow, tab, and enter add to bench without filling active positions")
+UI.teamButtons[2]:Click()
+check(not UI.browser.list:IsShown(), "new team starts with member list hidden")
+UI.browser.arrow:Click()
+UI.teamButtons[1]:Click()
+check(not UI.browser.list:IsShown(), "team change closes the member list to expose the bench")
+UI.browser.search.scripts.OnMouseDown()
+check(#UI.matches == 0 and UI.clearRoster.enabled, "bench-only team omits assigned member and supports clearing")
+UI.browser.search.scripts.OnEscapePressed()
+check(not UI.matches and not UI.browser.list:IsShown(), "Escape dismisses the dropdown")
+UI.rows[21]:Click()
+check(UI.rows[21]:IsVisible() and not UI.inspector:IsShown() and UI:Record(21)[3] == reserveName,
+    "first click keeps the occupied bench row visible for the second click")
+UI.rows[21].scripts.OnDoubleClick(UI.rows[21], "LeftButton")
+check(not UI:Record(21) and not UI.inspector:IsShown(), "double-click removes a reserve without opening player info")
 UI.rows[1]:Click()
 check(UI.selectedSlot == 1 and UI.browser:IsVisible() and not UI.inspector:IsShown(), "empty position uses persistent picker without popup")
 check(UI.matches[1].online, "online candidates appear first")
@@ -469,7 +551,8 @@ addon.Roster = oldRoster
 check(C.db.records[101][3] == roster[3].name and C.db.records[101][4] == 8, "one click adds player with actual guild class")
 check(UI.rows[1].icon:GetTexture() == "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes", "unset spec uses the class icon")
 check(UI.selectedSlot == nil and UI.browser:IsVisible(), "picker stays ready for next addition")
-check(UI.browser.search:GetText() == "Raider" and UI.browser.search.focus, "clicking the player name adds them and preserves the current search")
+check(UI.browser.search:GetText() == "Raider" and not UI.browser.list:IsShown(), "assignment dismisses results and preserves the current search")
+UI.browser.search.scripts.OnMouseDown()
 for _, member in ipairs(UI.matches) do check(member.name ~= roster[3].name, "assigned player omitted from available pool") end
 UI:Edit(1)
 check(UI.inspector:IsVisible() and not UI.browser:IsShown(), "occupied position opens inline inspector")
@@ -506,7 +589,7 @@ UI.teamButtons[2]:Click(); UI:Edit(1)
 check(UI.draft.offSpec == 1 and C:OffSpecFor(roster[3].name, 5) == 0, "off-spec follows a player across teams but never leaks onto another class")
 UI.teamButtons[1]:Click()
 check(not C:SaveSlot(1, 1, "Outsider-Realm", 8, 4, 1), "non-guild assignment rejected")
-check(not C:SaveSlot(1, 21, roster[3].name, 8, 4, 1) and not C:RemoveSlot(1, 21), "20-slot limit enforced beneath UI")
+check(not C:SaveSlot(1, 26, roster[3].name, 8, 4, 1) and not C:RemoveSlot(1, 26), "20 active plus five bench slots enforced beneath UI")
 UI.rows[7]:Click()
 check(C.db.records[107][3] == roster[3].name, "a single assigned-row click still opens the editor without removing the player")
 UI.rows[7].scripts.OnDoubleClick(UI.rows[7], "RightButton")
@@ -591,7 +674,7 @@ for i = 1, 197 do C.ordered[i] = {name = ("Candidate%03d-Realm"):format(i), clas
 UI:Candidates()
 UI.browser.scroll:SetValue(5)
 check(UI.offset == 5 and UI.browser.rows[1].member.name == "Candidate006-Realm", "visible native scrollbar browses large guild list")
-UI.browser.scripts.OnMouseWheel(UI.browser, -1)
+UI.browser.list.scripts.OnMouseWheel(UI.browser.list, -1)
 check(UI.offset == 8, "mouse wheel advances available guild list")
 C.ordered = ordered
 UI:Refresh()
@@ -692,10 +775,10 @@ check(not addon.Inviter.run and not addon.Inviter.timer, "clearing a roster canc
 check(C.db.records[107] == otherTeamRecord and C.db.records[400] == teamNameRecord
     and M.RoleDigest(C.db) == roleLedger and M.ProfessionDigest(C.db) == professionLedger,
     "other teams, the selected team's name, shared roles and professions are preserved")
-check(#clearMessages == 20, "every slot gets a versioned removal for guild synchronization")
+check(#clearMessages == 25, "every slot including bench gets a versioned removal for guild synchronization")
 for i = #clearMessages, 1, -1 do
     local key, record = unpack(clearMessages[i])
-    check(key >= 401 and key <= 420 and record[3] == "" and M.Merge(remoteBeforeClear, key, record),
+    check(((key >= 401 and key <= 420) or (key >= 441 and key <= 445)) and record[3] == "" and M.Merge(remoteBeforeClear, key, record),
         "clear synchronizes only selected-team slot removals")
 end
 check(M.Count(remoteBeforeClear, 4) == 0 and remoteBeforeClear.records[107][3] == otherTeamRecord[3],
@@ -827,7 +910,18 @@ UI.inspector.role.buttons[3]:Click()
 check(UI.rows[16].role.atlas == "roleicon-tiny-dps" and C:RoleFor(C.db.records[316][3]) == 3, "DPS uses the shared role ledger")
 UI.inspector.role.clear:Click()
 check(not UI.rows[16].role:IsShown() and C:RoleFor(C.db.records[316][3]) == 0, "shared role can be cleared")
-check(not C:MoveSlot(3, 1, 21), "drag cannot exceed 20 positions")
+check(not C:MoveSlot(3, 1, 26), "drag cannot exceed the bench")
+local activeBefore, benched = M.Count(C.db, 3), UI:Record(1)
+UI:BeginDrag(1)
+check(UI.groups[5]:IsVisible(), "drag reveals bench even with inspector open")
+pointAt(UI.rows[21]); UI:EndDrag()
+check(UI:Record(21)[3] == benched[3] and not UI:Record(1) and M.Count(C.db, 3) == activeBefore - 1
+    and C:TeamsFor(benched[3]) ~= "" and not C:TeamContains(3, benched[3]), "bench retains team tag outside active raid")
+UI:BeginDrag(21); UI:EndDrag(16)
+check(UI:Record(16)[3] == benched[3] and UI:Record(21), "bench swaps with active player")
+UI:BeginDrag(16); UI:EndDrag(21)
+UI:BeginDrag(21); UI:EndDrag(1)
+check(UI:Record(1)[3] == benched[3] and not UI:Record(21) and M.Count(C.db, 3) == activeBefore, "drag back to active roster")
 for slot = 17, 20 do M.Edit(C.db, C.me.guid, 300 + slot, "Occupied" .. slot .. "-Realm", 8, 4, 1) end
 UI:Refresh()
 pointAt(UI.rows[1]); UI:BeginDrag(1)

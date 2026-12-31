@@ -2,6 +2,12 @@ local _, addon = ...
 local M = {}
 addon.Model = M
 M.SLOTS, M.GROUPS, M.TEAMS = 20, 4, 4
+M.BENCH, M.ROSTER_SLOTS = M.GROUPS + 1, M.SLOTS + 5
+-- Positions 21-40 are archived from the old 40-player layout. Never
+-- restore those into the bench or overwrite them when clearing a team.
+function M.SlotKey(team,slot)
+    return team*100 + (slot>M.SLOTS and 40+slot-M.SLOTS or slot)
+end
 M.EDIT_RANK = 1
 M.PREFIX = "ForeverTeams2"
 -- Stable IDs in the team header's unused fourth field. The first four
@@ -71,6 +77,7 @@ end
 function M.ValidRecord(key, r, legacy)
     local valid = M.ValidKey(key)
     if legacy then valid = M.Integer(key, 100, 440) and key % 100 <= 40 end
+    if M.Integer(key,141,M.SlotKey(M.TEAMS,M.ROSTER_SLOTS)) and key%100>=41 and key%100<=45 then valid=true end
     if not valid or type(r) ~= "table" or not M.Integer(r[1], 1, 2000000000)
         or not M.CleanText(r[2], 48) or not r[2]:match("^Player%-%w+%-%w+$") then return false end
     if key % 100 == 0 then
@@ -85,12 +92,16 @@ function M.Newer(a, b)
     return not b or a[1] > b[1] or (a[1] == b[1] and a[2] > b[2])
 end
 function M.New()
-    return {clock = 0, records = {}, profiles = {}, roles = {}, professions = {}, recipes = {}, cooldowns = {}, schedules = {}, teamLeaders = {}, teamAssistants = {}, offSpecs = {}, attendance = {}, policy = {0, "", 1}}
+    return {clock = 0, records = {}, profiles = {}, roles = {}, professions = {}, recipes = {}, cooldowns = {}, schedules = {}, teamLeaders = {}, teamAssistants = {}, stones = {}, offSpecs = {}, attendance = {}, policy = {0, "", 1}}
 end
 function M.Load(db)
     if type(db) ~= "table" then return M.New() end
     local clean = M.New()
+    if type(db.stones) == "table" then
+        for id, r in pairs(db.stones) do M.MergeStone(clean, id, r) end
+    end
     if addon.Recipes then addon.Recipes.Load(clean, db.recipes) end
+    if addon.Armory then addon.Armory.Load(clean, db.armory, db.armoryTalents, db.armoryTrees) end
     if M.Integer(db.clock, 0, 2000000000) then clean.clock = db.clock end
     if type(db.records) == "table" then
         for key, r in pairs(db.records) do
@@ -173,7 +184,7 @@ function M.Load(db)
         local count = 0
         for name, r in pairs(db.offSpecs) do
             if count < 1000 and M.ValidOffSpec(name, r) then
-                clean.offSpecs[name] = {unpack(r, 1, 4)}; clean.clock = math.max(clean.clock, r[1]); count = count + 1
+                clean.offSpecs[name] = {unpack(r, 1, 4)}; count = count + 1
             end
         end
     end
@@ -184,7 +195,7 @@ function M.Load(db)
                 for day, rows in pairs(dates) do
                     if M.AttendanceDate(day) and type(rows) == "table" then
                         if rows.state then M.MergeAttendanceState(clean, team, day, rows.state) end
-                        for slot = 1, M.SLOTS do
+                        for slot = 0, M.ATTENDANCE_SLOTS do
                             if M.ValidAttendance(team, day, slot, rows[slot]) then M.MergeAttendance(clean, team, day, slot, rows[slot], rows.state) end
                         end
                     end
@@ -195,6 +206,8 @@ function M.Load(db)
     return clean
 end
 M.ATTENDANCE_LIMIT = 12
+-- The original 20 rows define a complete snapshot. Extra rows are optional.
+M.ATTENDANCE_SLOTS = 40
 function M.AttendanceDate(day)
     if not M.Integer(day, 20200101, 21001231) then return false end
     local year, month, date = math.floor(day / 10000), math.floor(day / 100) % 100, day % 100
@@ -208,10 +221,15 @@ function M.AttendanceDays(db, team)
     table.sort(days, function(a, b) return a > b end); return days
 end
 function M.ValidAttendance(team, day, slot, r)
-    if not M.Integer(team, 1, M.TEAMS) or not M.AttendanceDate(day) or not M.Integer(slot, 1, M.SLOTS)
+    if not M.Integer(team, 1, M.TEAMS) or not M.AttendanceDate(day) or not M.Integer(slot, 0, M.ATTENDANCE_SLOTS)
         or type(r) ~= "table" or not M.Integer(r[1], 1, 2000000000) or not M.Guid(r[2]) or not M.CleanText(r[3], 96) then return false end
+    -- Slot zero carries the date lock with the same revision and generation as attendance.
+    if slot == 0 then return r[3] == "" and r[4] == 0 and M.Integer(r[5], 0, 1) end
     if r[3] == "" then return r[4] == 0 and r[5] == 0 end
     return not r[3]:match("^%s*$") and M.specs[r[4]] ~= nil and M.Integer(r[5], 0, 1)
+end
+function M.AttendanceLocked(rows)
+    return rows and rows[0] and rows[0][5] == 1 or false
 end
 function M.ValidAttendanceState(team, day, state)
     return M.Integer(team, 1, M.TEAMS) and M.AttendanceDate(day) and type(state) == "table"
@@ -277,7 +295,7 @@ function M.AttendanceDigest(db, team)
             local message = M.AttendanceStateMessage("", team, day, rows.state)
             for i = 1, #message do hash = (hash * 33 + message:byte(i)) % 2147483647 end
         end
-        for slot = 1, M.SLOTS do
+        for slot = 0, M.ATTENDANCE_SLOTS do
             local r = rows[slot]
             if r then
                 local message = M.AttendanceMessage("", team, day, slot, r, rows.state)
@@ -292,13 +310,18 @@ function M.ValidOffSpec(name, r)
         and type(r) == "table" and M.Integer(r[1], 1, 2000000000) and M.Guid(r[2])
         and M.specs[r[3]] ~= nil and M.Integer(r[4], 0, 3)
 end
+function M.OwnOffSpec(member, name, author, classID)
+    return member and member.guid == author and member.name:lower() == name and member.classID == classID
+end
 function M.MergeOffSpec(db, name, r)
     if not M.ValidOffSpec(name, r) or not M.Newer(r, db.offSpecs[name]) then return false end
     if not db.offSpecs[name] then
         local count = 0; for _ in pairs(db.offSpecs) do count = count + 1 end
         if count >= 1000 then return false end
     end
-    db.offSpecs[name] = {unpack(r, 1, 4)}; db.clock = math.max(db.clock, r[1]); return true
+    -- Self-reports advance only this character's revision, never the guild roster clock.
+    db.offSpecs[name] = {unpack(r, 1, 4)}
+    return true
 end
 function M.OffSpecMessage(guild, name, r) return table.concat({"d", guild, name, unpack(r, 1, 4)}, "|") end
 function M.OffSpecDigest(db)
@@ -315,6 +338,30 @@ end
 -- position. Empty names are versioned removals; moving a player keeps assist.
 function M.ValidTeamAssistant(key, r)
     return M.ValidKey(key) and key % 100 > 0 and M.ValidTeamLeader(math.floor(key / 100), r)
+end
+function M.MergeStone(db, key, r)
+    if not M.ValidTeamAssistant(key,r) or not M.CleanText(r[4],96)
+        or (r[3] == "") ~= (r[4] == "") or not M.Newer(r,db.stones[key]) then return false end
+    db.stones[key] = {r[1], r[2], r[3], r[4]}
+    db.clock = math.max(db.clock,r[1])
+    return true
+end
+function M.StoneMessage(guild, id, r)
+    return table.concat({"SS",guild,id,r[1],r[2],r[3],r[4]}, "|")
+end
+function M.StoneDigest(db)
+    local hash = 5381
+    for team = 1,M.TEAMS do
+        for slot = 1,M.SLOTS do
+            local id = team*100+slot
+            local r = db.stones[id]
+            if r then
+                local s = M.StoneMessage("",id,r)
+                for j = 1,#s do hash = (hash*33+s:byte(j)) % 2147483647 end
+            end
+        end
+    end
+    return tostring(hash)
 end
 function M.MergeTeamAssistant(db, key, r)
     if not M.ValidTeamAssistant(key, r) or not M.Newer(r, db.teamAssistants[key]) then return false end
@@ -507,9 +554,9 @@ end
 -- Fixed service indexes keep the ledger and packets small. -2 = unavailable,
 -- -1 = unreadable, 0 = reported ready, positive = server-time expiry.
 M.cooldownServices = {
-    {name = "Arcanite", profession = 171, skill = 275, spell = 17187, icon = "INV_Misc_StoneTablet_05"},
+    {name = "Arcanite Bar", profession = 171, skill = 275, spell = 17187, icon = "INV_Misc_StoneTablet_05"},
     {name = "Mooncloth", profession = 197, skill = 250, spell = 18560, icon = "INV_Fabric_MoonRag_01"},
-    {name = "Cured hide", profession = 165, skill = 250, item = 15846, spell = 19566, icon = "INV_Misc_Pelt_Bear_03"},
+    {name = "Cured Rugged Hide", profession = 165, skill = 250, item = 15846, spell = 19566, icon = "INV_Misc_Pelt_Bear_03"},
 }
 function M.ValidCooldown(guid, r)
     if not M.Guid(guid) or type(r) ~= "table" or not M.Integer(r[1], 1, 2000000000)
@@ -601,21 +648,24 @@ function M.Split(text)
     end
     return result
 end
-function M.Digest(db)
+local function rosterDigest(db, first, last)
     local hash = 5381
     local function add(text)
         for i = 1, #text do hash = (hash * 33 + text:byte(i)) % 2147483647 end
     end
     add("0::" .. M.EDIT_RANK) -- Same digest as the original default access.
     for team = 1, 4 do
-        for slot = 0, M.SLOTS do
-            local key = team * 100 + slot
+        for slot = first, last do
+            local key = M.SlotKey(team,slot)
             local r = db.records[key]
             if r then add(M.RecordMessage("", key, r)) end
         end
     end
     return tostring(hash)
 end
+-- Keep the active roster handshake compatible with clients without a bench.
+function M.Digest(db) return rosterDigest(db, 0, M.SLOTS) end
+function M.BenchDigest(db) return rosterDigest(db, M.SLOTS + 1, M.ROSTER_SLOTS) end
 function M.Count(db, team, roleFor)
     local count, roles, seen, duplicates = 0, {0, 0, 0, 0, 0}, {}, 0
     for slot = 1, M.SLOTS do

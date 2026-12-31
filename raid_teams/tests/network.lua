@@ -74,6 +74,14 @@ local function advance(seconds)
     deliver()
 end
 local master, officer, viewer, second = peer(1), peer(2), peer(3), peer(4)
+do
+    local probe=Sync.New(master,function() return true end,schedule,function() return clock end)
+    local twoBytes=string.char(195,169)
+    check(probe:Enqueue(string.rep(twoBytes,127).."x"), "255 UTF-8 bytes fit")
+    check(not probe:Enqueue(string.rep(twoBytes,128)), "256 UTF-8 bytes rejected")
+    check(not probe:Enqueue("x"..string.char(0)), "embedded NUL rejected")
+    probe:Stop()
+end
 local function edit(c, key, name, class, role, spec)
     local r = assert(M.Edit(c.db, c.me.guid, key, name, class, role, spec))
     c.sync:Record(key, r)
@@ -146,6 +154,8 @@ check(M.Digest(viewer.db) == baseline, "viewer cannot authorize itself")
 local oldSpec = master.db.records[201][6]
 master.sync:Receive("ForeverTeams2", "P|12345|" .. viewer.me.name .. "|8|2|4", "GUILD", viewer.me.name)
 check(master.db.profiles[viewer.me.name][2] == 2, "self-reported profile cached")
+master.sync:Receive(M.PREFIX,"P|12345|"..viewer.me.name.."|8|3|4","GUILD",viewer.me.name)
+check(master.db.profiles[viewer.me.name][2]==3, "rapid setup correction supersedes the login report")
 check(master.db.records[201][6] == oldSpec, "profile does not overwrite officer planning")
 master.sync:Receive("ForeverTeams2", "P|12345|" .. officer.me.name .. "|2|3|3", "GUILD", viewer.me.name)
 check(master.db.profiles[officer.me.name] == nil, "cannot report another player's profile")
@@ -631,8 +641,22 @@ local osClear = {4, master.me.guid, 8, 0}
 assert(M.MergeOffSpec(master.db, osName, osClear)); master.sync:OffSpecRecord(osName, osClear); advance(3)
 check(viewer.db.offSpecs[osName][4] == 0 and not M.MergeOffSpec(viewer.db, osName, osB), "stale snapshots cannot restore a cleared off-spec")
 local osLoaded = M.Load(master.db)
-check(osLoaded.offSpecs[osName] ~= master.db.offSpecs[osName] and osLoaded.offSpecs[osName][4] == 0 and osLoaded.clock == 4,
+check(osLoaded.offSpecs[osName] ~= master.db.offSpecs[osName] and osLoaded.offSpecs[osName][4] == 0
+    and osLoaded.offSpecs[osName][1] == 4 and osLoaded.clock == 0,
     "compact off-spec records and clear stamps survive a validated reload")
+local mine = viewer.me.name:lower()
+local own = {1,viewer.me.guid,8,2}
+assert(M.MergeOffSpec(viewer.db,mine,own))
+viewer.sync:OffSpecRecord(mine,own); advance(3)
+check(master.db.offSpecs[mine][4]==2 and master.db.clock==0, "members can publish their own off-spec without changing the roster clock")
+for _,bad in ipairs({{2,master.me.guid,8,1},{2,viewer.me.guid,4,1}}) do
+    master.sync:Receive(M.PREFIX,M.OffSpecMessage(master.guild,mine,bad),"GUILD",viewer.me.name)
+end
+check(master.db.offSpecs[mine][4]==2,"members cannot forge off-spec author or class")
+local cleared={2,viewer.me.guid,8,0}
+assert(M.MergeOffSpec(viewer.db,mine,cleared))
+viewer.sync:OffSpecRecord(mine,cleared); advance(3)
+check(master.db.offSpecs[mine][4]==0,"self-reported off-spec clears propagate")
 for _, c in ipairs(peers) do c.sync:Stop() end
 peers, tasks, packets = {}, {}, {}
 master, officer, viewer = peer(1), peer(2), peer(3)
@@ -669,7 +693,7 @@ check(master.db.attendance[1][day][1] == guarded and viewer.db.attendance[1][day
     "attendance edits authenticate current officer rank, guild and channel")
 check(M.AttendanceDate(20240229) and not M.AttendanceDate(20260229) and not M.AttendanceDate(21000229)
     and not M.AttendanceDate(20261301), "attendance dates follow Gregorian calendar bounds")
-check(not M.ValidAttendance(5, day, 1, guarded) and not M.ValidAttendance(1, day, 21, guarded)
+check(not M.ValidAttendance(5, day, 1, guarded) and not M.ValidAttendance(1, day, 41, guarded)
     and not M.ValidAttendance(1, day, 1, {1, master.me.guid, "Bad|name", 1, 1})
     and not M.ValidAttendance(1, day, 1, {1, master.me.guid, "Master-Realm", 1, 2}), "invalid attendance payloads cannot enter the cache")
 check(#M.AttendanceMessage(string.rep("1", 20), 4, day, 20, {2000000000, "Player-12345-123456789012345678901234567890", string.rep("n", 96), 11, 1}) <= 255,
@@ -702,7 +726,15 @@ for n = 1, M.ATTENDANCE_LIMIT do
         assert(M.MergeAttendance(master.db, 1, 20261200 + n, slot, {n * 100 + slot, master.me.guid, "Member" .. slot .. "-Realm", 8, slot % 2}))
     end
 end
+assert(M.MergeAttendance(master.db, 1, 20261212, 40, {1300, master.me.guid, "Replaced-Realm", 8, 0}))
+assert(M.MergeAttendance(master.db, 1, 20261211, 0, {1301, master.me.guid, "", 0, 1}))
 viewer.attendanceTeam = 1; viewer.sync:Hello(true); advance(50)
+check(M.AttendanceLocked(viewer.db.attendance[1][20261211]), "catch-up transfers the lock")
+local unlock = {1302, master.me.guid, "", 0, 0}
+assert(M.MergeAttendance(master.db, 1, 20261211, 0, unlock))
+master.sync:AttendanceRecord(1, 20261211, 0, unlock, true); advance(2)
+check(not M.AttendanceLocked(viewer.db.attendance[1][20261211]), "unlock syncs live")
+check(viewer.db.attendance[1][20261212][40][3]=="Replaced-Realm", "offline catch-up includes manual absences beyond the roster")
 check(M.AttendanceDigest(viewer.db, 1) == M.AttendanceDigest(master.db, 1) and not master.sync.attendanceSnapshots[1]
     and #master.sync.queue == 0, "full attendance history converges through paced bounded catch-up")
 master.sync:Enqueue("H|" .. master.guild .. "|" .. M.Digest(master.db), "blocker")
@@ -725,6 +757,14 @@ for slot = 1, M.SLOTS do
 end
 advance(6)
 check(M.AttendanceDigest(master.db, 1) == M.AttendanceDigest(viewer.db, 1) and viewer.db.attendance[1][managedDay][20], "managed snapshots reach viewers in bounded packets")
+local dateLock = {100, master.me.guid, "", 0, 1}
+assert(M.MergeAttendance(master.db, 1, managedDay, 0, dateLock, generation))
+master.sync:AttendanceRecord(1, managedDay, 0, dateLock, true); advance(2)
+check(M.AttendanceLocked(officer.db.attendance[1][managedDay]), "officers receive the lock on managed dates")
+local extra = {100, master.me.guid, "Replaced-Realm", 1, 0}
+assert(M.MergeAttendance(master.db, 1, managedDay, 21, extra, generation))
+master.sync:AttendanceRecord(1, managedDay, 21, extra, true); advance(2)
+check(viewer.db.attendance[1][managedDay][21][3]=="Replaced-Realm","extra absence reaches guild members")
 local fullGuid = "Player-" .. string.rep("A", 20) .. "-" .. string.rep("B", 20)
 check(M.Guid(fullGuid) and #M.AttendanceMessage(string.rep("1", 20), 4, managedDay, 20,
     {2000000000, fullGuid, string.rep("n", 96), 11, 1}, {2000000000, fullGuid, 1}) <= 255,
@@ -772,4 +812,31 @@ local queuedRow = {104, master.me.guid, "Unauthorized-Realm", 8, 0}
 assert(M.MergeAttendance(master.db, 1, managedDay, 1, queuedRow, {104, master.me.guid, 1})); master.sync:AttendanceRecord(1, managedDay, 1, queuedRow, true)
 master.me.rank = 4; advance(5)
 check(M.AttendanceDeleted(viewer.db.attendance[1][managedDay]), "queued headers and generation rows recheck officer permission before sending")
+master.me.rank = 0
+local stone = {501,master.me.guid,"Warlock-Realm","Healer-Realm"}
+viewer.sync:Receive(M.PREFIX,M.StoneMessage(viewer.guild,101,stone),"GUILD",roster[3].name)
+check(not viewer.db.stones[101],"non-officer cannot submit a plan")
+assert(M.MergeStone(master.db,101,stone))
+master.sync:StoneRecord(101,stone); advance(3)
+check(M.Load(viewer.db).stones[101][4]=="Healer-Realm","remote Soulstone survives reload")
+viewer.db.stones = {}
+viewer.sync:Hello(true); advance(12)
+check(viewer.db.stones[101] and viewer.db.stones[101][4]=="Healer-Realm","recover missed plan from online officer")
+local clear = {502,master.me.guid,"",""}
+master.sync:StoneRecord(101,clear); advance(3)
+check(viewer.db.stones[101][4]=="" and not M.MergeStone(viewer.db,101,stone),"cleared plans reject stale updates")
+advance(20)
+local active = M.Digest(master.db)
+local bench = edit(master, 445, "Bench-Realm", 8, 3, 2)
+advance(5)
+check(M.Digest(master.db) == active and M.Load(viewer.db).records[445][3] == "Bench-Realm", "bench sync survives reload without changing active digest")
+viewer.db.records[445] = nil
+viewer.sync:Hello(true); advance(20)
+check(viewer.db.records[445][3] == "Bench-Realm", "bench recovers missed live changes")
+edit(master, 445, "", 0, 0, 0); advance(5)
+check(viewer.db.records[445][3] == "" and not M.Merge(viewer.db, 445, bench), "bench removal rejects stale edits")
+viewer.db.profiles[master.me.name] = nil
+viewer.sync:Enqueue("ph|"..viewer.guild, "profilehello")
+advance(36)
+check(viewer.db.profiles[master.me.name][2]==2, "a late login recovers the owner's spec without a roster assignment")
 print(("PASS network/model: %d checks, %d delivered packets, simulated time %.1fs"):format(checks, #delivered, clock))

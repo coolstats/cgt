@@ -68,7 +68,7 @@ UI:SelectGroup(1); UI.browser.search:SetText("Outside Raider"); UI.browser.addGu
 f.class:Choose(8); f.save:Click()
 check(C.db.records[314][3] == "Outside Raider-Realm" and UI.selectedGroup == 3 and UI.selectedSlot == 14,
     "guests use the closest available slot after full groups and open directly in their editor")
-local globals = {"UnitGUID", "UnitFullName", "IsInRaid", "IsInGroup", "GetNumGroupMembers", "GetRaidRosterInfo", "SetRaidSubgroup", "SwapRaidSubgroup"}
+local globals = {"UnitGUID", "UnitFullName", "IsInRaid", "IsInGroup", "GetNumGroupMembers", "GetRaidRosterInfo", "SetRaidSubgroup", "SwapRaidSubgroup", "RegionalUniqueNamesEnabled", "GetUnitName"}
 local originals, guestGroup, moves = {}, 1, 0
 for _, key in ipairs(globals) do originals[key] = _G[key] end
 UnitGUID = function(unit) return unit == "raid2" and "Player-9-GUEST" or officer.guid end
@@ -86,6 +86,46 @@ assert(ctx.addon.Grouping:Start(3)); ctx.advance(1)
 check(guestGroup == 3 and moves == 1 and not C:Resolve("Outside Raider-Realm"),
     "production grouping matches an outside guest through raid UnitFullName, without fake guild membership")
 ctx.addon.Grouping:Stop()
+-- Forever supplies a surname in the second return, even when the first
+-- name is shared with another player in the same raid.
+local groups = {2,1,1}
+local live = {{"Master","Guild",officer.guid}, {"Outside","Raider","Player-9-GUEST"}, {"Outside","Other","Player-9-OTHER"}}
+M.Edit(C.db, officer.guid, 301, officer.name, 1, 3, 0)
+local function entry(unit) return live[tonumber(unit:match("raid(%d+)")) or 1] end
+UnitGUID = function(unit) return entry(unit)[3] end
+UnitFullName = function(unit) local p = entry(unit); return p[1],p[2] end
+GetNumGroupMembers = function() return #live end
+GetRaidRosterInfo = function(index) return live[index][1],0,groups[index] end
+SetRaidSubgroup = function(index, group) assert(index ~= 3); groups[index] = group end
+RegionalUniqueNamesEnabled = function() return true end
+local grouping = ctx.addon.Grouping
+assert(grouping:Start(3)); ctx.advance(1)
+check(groups[1] == 1 and groups[2] == 3 and groups[3] == 1, "mix guild GUIDs and split Forever guest names without moving a namesake")
+RegionalUniqueNamesEnabled = nil
+GetUnitName = function(unit) local p = entry(unit); return p[1].." "..p[2] end
+groups[2] = 2; grouping:Wake(); ctx.advance(1)
+check(groups[2] == 3, "full display name confirms the surname when the regional flag is unavailable")
+GetUnitName = nil
+GetRaidRosterInfo = function(index) return live[index][1].." "..live[index][2],0,groups[index] end
+groups[2] = 2; grouping:Wake(); ctx.advance(1)
+check(groups[2] == 3, "native roster can also confirm the split surname")
+RegionalUniqueNamesEnabled = function() return true end
+GetRaidRosterInfo = function(index) return live[index][1],0,groups[index] end
+groups[2], live[2][2] = 2, nil
+grouping:Wake(); ctx.advance(1)
+check(groups[2] == 2 and grouping.status:find("unmatched guests",1,true), "incomplete guest name waits without claiming success")
+live[2][2] = "Raider"
+for _, frame in ipairs(ctx.frames) do
+    if frame.events.UNIT_NAME_UPDATE and frame.events.GROUP_ROSTER_UPDATE and frame.events.PLAYER_LOGOUT then
+        frame.scripts.OnEvent(frame,"UNIT_NAME_UPDATE","raid2")
+    end
+end
+ctx.advance(1)
+check(groups[2] == 3, "late surname wakes placement without a new raid join")
+groups[2], live[3][2] = 2, "Raider"
+grouping:Wake(); ctx.advance(1)
+check(not grouping.run and groups[2] == 2 and groups[3] == 1 and grouping.status:find("ambiguous"), "duplicate live names never select a guest arbitrarily")
+grouping:Stop()
 for _, key in ipairs(globals) do _G[key] = originals[key] end
 UI.rows[14]:Click(); UI.rows[14].scripts.OnDoubleClick(UI.rows[14], "LeftButton")
 check(C.db.records[314][3] == "" and C.db.records[201][3] == name, "double-click removes only the selected team's guest assignment")

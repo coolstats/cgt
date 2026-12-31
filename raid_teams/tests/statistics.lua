@@ -10,13 +10,19 @@ local function selectClass(id)
     error("Class bar missing")
 end
 cf:SetDisplayMode(COMMUNITIES_FRAME_DISPLAY_MODES.ROSTER); cf:Show()
-check(not S.panel, "opening the normal guild UI allocates only the statistics tab, not a hidden dashboard")
+local A = ctx.addon.Armory
+local function openStatistics()
+    A.tab:Click()
+    A.statisticsButton:Click()
+end
+check(not S.panel and not S.tab, "statistics does not allocate a separate tab or hidden dashboard")
+A.tab:Click()
 S:CreatePanel(); S.panel:SetSize(700, 460)
-check(S.tab:IsVisible() and S.tab.point[2] == P.tab and S.tab.tooltip == "Guild Statistics", "a native bordered Statistics tab follows Professions")
+check(A.tab:IsVisible() and A.tab.point[2] == P.tab and A.tab.tooltip == "Guild Armory", "Armory follows Professions")
 C.db.profiles = {}; C.db.roles = {}; C.db.professions = {}
 local master, officer, raider, sleeper = C:Resolve("Master"), C:Resolve("Officer"), C:Resolve("Raider"), C:Resolve("Sleeper")
 local mode, clock = cf:GetDisplayMode(), C.db.clock
-S.tab:Click()
+A.statisticsButton:Click()
 check(S.active and S.panel:IsVisible() and not P.active and not UI.active and cf:GetDisplayMode() == mode,
     "statistics opens without invoking native display setters")
 check(S.data.total == 4 and S.data.online == 3 and S.data.guild == 4 and S.data.classes[5] == 1,
@@ -186,18 +192,18 @@ check(not S.active and not S.data and not S.timer and pending.cancelled and not 
     and S.classID == 0 and not S.onlineOnly and not S.offSpec, "closing drops computed tables, subscriptions, timers and filters")
 for _, card in ipairs(S.cards) do for _, row in ipairs(card.rows) do check(not row.entry and not row:IsShown(), "closing clears all chart row references") end end
 ctx.advance(1); check(not S.timer, "closed dashboard never reschedules work")
-cf:Show(); S.tab:Click(); P.tab:Click()
+cf:Show(); openStatistics(); P.tab:Click()
 check(P.active and not S.active and not S.data, "Professions cleanly replaces Statistics")
-S.tab:Click(); UI.tab:Click()
+openStatistics(); UI.tab:Click()
 check(UI.active and not S.active, "Raid Rosters cleanly replaces Statistics")
-S.tab:Click(); cf.RosterTab:Click()
+openStatistics(); cf.RosterTab:Click()
 check(not S.active and not S.panel:IsShown(), "native tabs close Statistics without editing native view state")
-local me = C.me; C.me = raider; S.tab:Click()
+local me = C.me; C.me = raider; openStatistics()
 check(S.active, "ordinary guild members can view statistics")
 C.me = me
 cf.selectedClubId = 999; UI:RefreshTabs()
-check(not S.active and not S.tab:IsShown(), "switching communities closes and hides guild-only statistics")
-cf.selectedClubId = 12345; UI:RefreshTabs(); S.tab:Click()
+check(not S.active and not A.tab:IsShown(), "switching communities closes and hides guild-only statistics")
+cf.selectedClubId = 12345; UI:RefreshTabs(); openStatistics()
 local old = C.ordered; C.ordered = {}; S:Refresh()
 check(S.data.total == 0 and S.cards[2].rows[1].entry.total == 0 and S.cards[2].rows[1].value:GetText() == "0",
     "empty/waiting rosters have defined zero totals and percentages")

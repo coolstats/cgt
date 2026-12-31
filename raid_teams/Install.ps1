@@ -2,7 +2,7 @@
 param([string]$AddOnsPath = 'D:\World of Warcraft\_forever_\Interface\AddOns')
 $ErrorActionPreference = 'Stop'
 $addonSource = Join-Path $PSScriptRoot 'ForeverRaidTeams'
-$runtimeFiles = @('ForeverRaidTeams.toc') + @(Get-Content -LiteralPath (Join-Path $addonSource 'ForeverRaidTeams.toc') | Where-Object { $_ -match '^[A-Za-z][A-Za-z0-9_]*\.lua$' })
+$runtimeFiles = @('ForeverRaidTeams.toc', 'VioletGemHD.tga') + @(Get-Content -LiteralPath (Join-Path $addonSource 'ForeverRaidTeams.toc') | Where-Object { $_ -match '^[A-Za-z][A-Za-z0-9_]*\.lua$' })
 $licenseSource = Join-Path (Split-Path $PSScriptRoot -Parent) 'LICENSE'
 if (-not (Test-Path -LiteralPath $licenseSource -PathType Leaf)) { throw 'Missing project LICENSE.' }
 if (-not (Test-Path -LiteralPath $AddOnsPath -PathType Container)) { throw "AddOns directory does not exist: $AddOnsPath" }

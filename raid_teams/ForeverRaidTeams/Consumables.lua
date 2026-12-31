@@ -1,7 +1,39 @@
 local _, addon = ...
 local C, M = addon.Core, addon.Model
 local B = {fields = {"flask", "food", "elixir", "firewater", "weapon"}}
+B.readyFields = {"flask", "food", "elixir", "firewater"}
+function B.CheckFields(rows)
+    return rows and rows.readyCheck and B.readyFields or B.fields
+end
 addon.Consumables = B
+-- Successful use spell IDs only. Advice is independent of the usage grid
+-- and does not infer a player's desired stats from their class or role.
+local upgrades = {}
+B.upgrades = upgrades
+local function potionRanks(name, ids)
+    local ranks = {"Minor ", "Lesser ", "", "Greater ", "Superior "}
+    for i, id in ipairs(ids) do upgrades[id] = {ranks[i] .. name, "Major " .. name} end
+end
+potionRanks("Mana Potion", {437,438,2023,11903,17530})
+potionRanks("Healing Potion", {439,440,441,2024,4042})
+potionRanks("Frenzy Potion", {1251933,1251935,1251936,1251937,1251938})
+potionRanks("Spellblasting Potion", {1251919,1251922,1251923,1251924,1251931})
+potionRanks("Mender's Potion", {1251942,1251944,1251945,1251946,1251947})
+for id, school in pairs({[7245]="Holy",[7242]="Shadow",[7239]="Frost",[7233]="Fire",[7254]="Nature"}) do
+    local name = school .. " Protection Potion"
+    upgrades[id] = {name, "Greater " .. name}
+end
+upgrades[6612] = {"Rage Potion", "Mighty Rage Potion"}
+upgrades[6613] = {"Great Rage Potion", "Mighty Rage Potion"}
+upgrades[4941] = {"Lesser Stoneshield Potion", "Greater Stoneshield Potion"}
+upgrades[3160] = {"Elixir of Lesser Agility", "Elixir of the Mongoose"}
+upgrades[11328] = {"Elixir of Agility", "Elixir of the Mongoose"}
+upgrades[11334] = {"Elixir of Greater Agility", "Elixir of the Mongoose"}
+upgrades[1250984] = {"Elixir of Strength", "Elixir of Greater Strength"}
+upgrades[1250979] = {"Elixir of Greater Spirit", "Elixir of the Whale"}
+upgrades[11390] = {"Arcane Elixir", "Greater Arcane Elixir"}
+upgrades[24363] = {"Mageblood Elixir", "Greater Mageblood Elixir"}
+upgrades[1250925] = {"Cleric's Elixir", "Greater Cleric's Elixir"}
 
 local function safe(v) return not issecretvalue or not issecretvalue(v) end
 local function readable(t)
@@ -17,6 +49,7 @@ local scaled = {
     [1249926] = {20, "Spirit"}, [1249927] = {44, "Healing Power"},
 }
 local fixed = {
+    [15852] = "Dragonbreath Chili",
     [24799] = "+20 Strength", [25661] = "+25 Stamina",
     [1225778] = "Strength + Stamina", [1225779] = "Agility + Stamina",
     [1225780] = "Spell damage + healing + Stamina", [1225782] = "Mixed raid food",
@@ -60,30 +93,27 @@ local function food(unit, aura, wellFed)
     end
 end
 
--- Active aura IDs, not recipe or item IDs. One suitable elixir is the
--- baseline. Keep additional matches visible without requiring every stack.
+-- Any raid-tier aura qualifies, including mixed physical and spell buffs.
 local elixirs = {
-    [17538] = "physical", [1250985] = "physical", [1250918] = "physical",
-    [1250986] = "melee", [17537] = "melee",
-    [1250920] = "tank", [1250931] = "tank", [11348] = "tank",
-    [1250925] = "heal", [1250926] = "heal", [1250979] = "heal",
-    [1250948] = "mana", [1250932] = "mana", [24363] = "mana",
-    [1250940] = "mana", [1250941] = "mana", [1250981] = "mana",
-    [17539] = "caster", [11390] = "caster",
-    [1250972] = "nature", [11474] = "shadow", [26276] = "fire", [21920] = "frost", [1310077] = "holy",
+    [17538] = true, [1250985] = true, [1250918] = true, [11405] = true,
+    [1250986] = true, [17537] = true,
+    [1250920] = true, [1250931] = true, [11348] = true,
+    [1250926] = true, [1250979] = true,
+    [1250948] = true, [1250932] = true,
+    [1250940] = true, [1250941] = true, [1250981] = true,
+    [17539] = true,
+    [1250972] = true, [11474] = true, [26276] = true, [21920] = true, [1310077] = true,
 }
-local expectations = {
-    melee = "Mongoose, Grizzly, Ferocity, Cunning or Brute Force",
-    hunter = "Mongoose, Ferocity or Cunning",
-    tank = "Melee elixir, Phalanx, Greater Fortitude or Superior Defense",
-    heal = "Cleric's, Mageblood, Owl, Sages, Whale, Greater Spirit or Wicked Regeneration",
-    caster = "Arcane, suitable school power, Owl, Sages, Whale, Mageblood or Wicked Regeneration",
+-- Keep lower ranks visible without letting them satisfy the raid check.
+local lowElixirs = {
+    [3160] = true, [11328] = true, [11334] = true, -- Lesser, regular and Greater Agility
+    [1250984] = true, [1250988] = true, -- Strength and Lesser Intellect
+    [11390] = true, [1250925] = true, [24363] = true, -- Arcane, Cleric's and Mageblood
 }
--- Add spell options to the physical profile without changing its AP check.
-local hybridSpells = {
-    [2] = {school = "holy", label = "Holy Power", tank = true},
-    [7] = {school = "nature", label = "Nature Power"},
-}
+local function legacyEffect(id)
+    return not lowElixirs[id] or id == 11390 or id == 1250925 or id == 24363
+end
+-- The profile determines whether to require Firewater.
 local function profile(member)
     local known = member.guid and C:ResolveGuid(member.guid)
     local name = known and known.name or member.name
@@ -119,26 +149,9 @@ local function profile(member)
         or ((class == 7 or class == 11) and spec == 1) then return "caster", class end
     return nil, class
 end
-local function matches(r, kind)
-    local p, class = r.profile, r.class
-    if kind == p then return true end
-    if r.hybrid and (kind == "caster" or kind == r.hybrid.school) then return true end
-    if kind == "physical" then return p == "melee" or p == "tank" or p == "hunter" end
-    if kind == "melee" then return p == "tank" end
-    if kind == "mana" then return p == "caster" or p == "heal" end
-    if kind == "holy" then return class == 5 and p == "caster" end
-    if p ~= "caster" then return false end
-    return (kind == "nature" and (class == 7 or class == 11))
-        or (kind == "shadow" and (class == 5 or class == 9))
-        or (kind == "fire" and (class == 8 or class == 9)) or (kind == "frost" and class == 8)
-end
 function B.New(member)
-    local p, class = profile(member)
-    local options = hybridSpells[class]
-    local hybrid = options and (p == "melee" or (p == "tank" and options.tank)) and options or nil
-    local expected = expectations[p]
-    if hybrid then expected = expected .. ", Arcane, Greater Arcane or " .. hybrid.label end
-    return {profile = p, class = class, expected = expected, hybrid = hybrid,
+    local p = profile(member)
+    return {profile = p,
         flask = "unknown", food = "unknown", elixir = "unknown", weapon = "unknown",
         firewater = (not p or p == "melee" or p == "tank") and "unknown" or "skip"}
 end
@@ -177,13 +190,15 @@ for _, list in ipairs({scaled, fixed, low, ungraded}) do
 end
 
 column(17538, 13452, "Elixir of the Mongoose", elixir)
-column(1250985, 250350, "Elixir of Ferocity", elixir)
+column(11405, 9206, "Elixir of Greater Strength", elixir)
 column(1250986, 250351, "Elixir of the Grizzly", elixir)
 column(1250918, 250328, "Elixir of Cunning", elixir)
 column(1250920, 250329, "Elixir of the Phalanx", elixir)
 column(1250940, 250337, "Elixir of the Owl", elixir)
-column(1250981, 250348, "Elixir of the Whale", elixir)
-column(1250941, 250338, "Elixir of Sages", elixir)
+group("Whale / Sages", elixir, {
+    {1250981, 250348, "Elixir of the Whale"},
+    {1250941, 250338, "Elixir of Sages"},
+})
 column(1250926, 250333, "Greater Cleric's Elixir", elixir)
 column(1250948, 250341, "Greater Mageblood Elixir", elixir)
 column(17539, 13454, "Greater Arcane Elixir", elixir)
@@ -196,23 +211,78 @@ column(17537, 13453, "Elixir of Brute Force", elixir, true)
 column(1250931, 250335, "Elixir of Greater Fortitude", elixir)
 column(11348, 13445, "Elixir of Greater Defense", elixir, true)
 column(1250925, 250332, "Cleric's Elixir", elixir, true)
-column(1250979, 250347, "Elixir of Greater Spirit", elixir)
 column(1250932, 250336, "Elixir of Wicked Regeneration", elixir, true)
 column(24363, 20007, "Mageblood Elixir", elixir, true)
 column(11390, 9155, "Arcane Elixir", elixir, true)
 categories[17205] = column(17038, 12820, "Winterfall Firewater", potion)
 column(25804, 21151, "Rumsey Rum Black Label", foodColor)
-column(16329, 12460, "Juju Might", elixir)
 B.lastAuraColumn = #columns
 
--- Flurry can target an ally. Count the user's successful cast, not the
--- recipient's short-lived aura.
+-- Jujus can target allies. Credit the caster, never the recipient.
 column(16322, 12450, "Juju Flurry", elixir)
+column(16329, 12460, "Juju Might", elixir)
+local firstNew = column(16323, 12451, "Juju Power", elixir)
+group("Other Jujus", elixir, {
+    {16326, 12455, "Juju Ember"},
+    {16325, 12457, "Juju Chill"},
+    {16321, 12459, "Juju Escape"},
+    {16327, 12458, "Juju Guile"},
+})
+column(11371, 9088, "Gift of Arthas", elixir)
+group("Slaying potions", potion, {
+    {1252559, 250955, "Potion of Beast Slaying"},
+    {11406, 9224, "Potion of Demon Slaying"},
+    {1252558, 250954, "Potion of Elemental Purging"},
+})
+group("Damage potions", potion, {
+    {1252554, 250953, "Dragonfire Potion"},
+    {1252525, 250951, "Caustic Smog Potion"},
+    {1251986, 250950, "Potion of Venomous Blood"},
+    {11350, 8956, "Oil of Immolation"},
+})
+-- Isolate these effects from counts understood by older raid leaders.
+for i = firstNew, #columns do columns[i].reportBatch = 3 end
 
 column(17531, 13444, "Major Mana Potion", "70baff")
 column(17530, 13443, "Superior Mana Potion", "70baff", true)
 column(27869, 20520, "Dark Rune", "c399ff")
+column(16666, 12662, "Demonic Rune", "c399ff")
 column(13241, 10646, "Goblin Sapper Charge", "ff994d")
+group("Explosives / Crystal Charge", "ff994d", {
+    {23063, 18641, "Dense Dynamite"},
+    {15239, 11566, "Crystal Charge"},
+    {19769, 15993, "Thorium Grenade"},
+    {1317269, 284869, "Unsanctified Grenade"},
+    {4068, 4390, "Iron Grenade"},
+    {19784, 16005, "Dark Iron Bomb"},
+    {19821, 16040, "Arcane Bomb"},
+    {12543, 10562, "Hi-Explosive Bomb"},
+    {12421, 10514, "Mithril Frag Bomb"},
+    {5134, 4852, "Flash Bomb"},
+    {4069, 4394, "Big Iron Bomb"},
+    {4067, 4380, "Big Bronze Bomb"},
+    {4066, 4374, "Small Bronze Bomb"},
+    {4065, 4370, "Large Copper Bomb"},
+    {4064, 4360, "Rough Copper Bomb"},
+    {12419, 10507, "Solid Dynamite"},
+    {4062, 4378, "Heavy Dynamite"},
+    {4061, 4365, "Coarse Dynamite"},
+    {4054, 4358, "Rough Dynamite"},
+    {8331, 6714, "EZ-Thro Dynamite"},
+    {23000, 18588, "EZ-Thro Dynamite II"},
+    {1269155, 260792, "SAF-T Dynamite"},
+    {1269161, 260793, "SAF-T Copper Bomb"},
+    {1269192, 260795, "EZ-Thro Copper Bomb XL"},
+    {1269216, 260797, "SAF-T Bronze Bomb"},
+    {1269264, 260798, "SAF-T Jumbo Dynamite"},
+    {1269270, 260803, "EZ-Thro Grenade"},
+    {1269272, 260805, "SAF-T Bomb"},
+    {1269278, 260809, "Tru-Trigger Frag Bomb"},
+    {1269282, 260814, "SAF-T Clever Dynamite"},
+    {1269330, 260816, "EZ-Thro Thorium Grenade"},
+    {1269334, 260817, "EZ-Thro Dark Bomb"},
+    {1269337, 260818, "EZ-Thro Mana Bomb"},
+})
 column(1251940, 250943, "Major Frenzy Potion", potion)
 column(1251932, 250937, "Major Spellblasting Potion", potion)
 column(1251948, 250949, "Major Mender's Potion", potion)
@@ -223,12 +293,14 @@ group("Stoneshield potions", potion, {
     {17540, 13455, "Greater Stoneshield Potion"},
     {4941, 4623, "Lesser Stoneshield Potion"},
 })
-column(17543, 13457, "Greater Fire Protection Potion", potion)
-column(17544, 13456, "Greater Frost Protection Potion", potion, true)
-column(17545, 13460, "Greater Holy Protection Potion", potion, true)
 column(17546, 13458, "Greater Nature Protection Potion", potion)
-column(17548, 13459, "Greater Shadow Protection Potion", potion)
-column(17549, 13461, "Greater Arcane Protection Potion", potion)
+group("Other Greater Protection Potions", potion, {
+    {17543, 13457, "Greater Fire Protection Potion"},
+    {17544, 13456, "Greater Frost Protection Potion"},
+    {17545, 13460, "Greater Holy Protection Potion"},
+    {17548, 13459, "Greater Shadow Protection Potion"},
+    {17549, 13461, "Greater Arcane Protection Potion"},
+})
 column(22756, 18262, "Elemental Sharpening Stone", coating)
 group("Weapon oils, sharpening stones and weightstones", coating, {
     {16138, 12404, "Dense Sharpening Stone"},
@@ -242,15 +314,24 @@ group("Weapon oils, sharpening stones and weightstones", coating, {
     {25117, 20744, "Minor Wizard Oil"},
 })
 B.usageColumns, B.usageCategory = columns, categories
+-- Temporary enchant ID -> application spell used by the existing raid protocol.
+B.coatingSpells = {
+    [2506] = 22756, [1643] = 16138, [1703] = 16622,
+    [2623] = 25117, [2624] = 25118, [2625] = 25120, [2626] = 25119,
+    [2627] = 25121, [2628] = 25122, [2629] = 25123,
+}
+B.coatingItems = {[22756] = 18262}
+for _, v in ipairs(columns[categories[16138]].variants) do B.coatingItems[v[1]] = v[2] end
 -- Earlier clients may include these alongside a valid raider's counts.
 B.retiredUsage = {[17534]=true, [1244867]=true, [22729]=true, [11359]=true, [6615]=true, [24364]=true}
+B.retiredUsage[1250985], B.retiredUsage[1250979] = true, true
 
 function B.TimeLeft(left)
     local seconds = math.max(0, math.floor(left))
     return seconds < 60 and (seconds .. "s") or (math.floor(seconds / 60) .. "m")
 end
 local function knownEffect(id)
-    return flasks[id] or id == 17038 or id == 17205 or id == 16329 or elixirs[id]
+    return flasks[id] or id == 17038 or id == 17205 or id == 16329 or elixirs[id] or lowElixirs[id]
 end
 local function seconds(left)
     return left and math.min(86400, math.max(1, math.floor(left))) or 0
@@ -264,7 +345,7 @@ function B.Observe(r, aura, left, wellFed, unit)
         end
         return
     end
-    if r.collect then
+    if r.collect and (not r.legacy or legacyEffect(id)) then
         if r.collect < 10 then
             r.effects = (r.effects or "") .. "," .. id .. ":" .. seconds(left)
             r.collect = r.collect + 1
@@ -273,20 +354,21 @@ function B.Observe(r, aura, left, wellFed, unit)
     local name = safe(aura.name) and M.CleanText(aura.name, 96) and aura.name or ("Spell " .. id)
     if flasks[id] then
         r.flask, r.flaskLeft, r.flaskInfo = "present", left, name
-    elseif not elixirs[id] then
+    elseif not elixirs[id] and not lowElixirs[id] then
         if r.firewater ~= "skip" then
             r.firewater, r.firewaterLeft, r.firewaterInfo = "present", left, name
         end
     else
-        local fits = matches(r, elixirs[id])
-        if fits then
+        if lowElixirs[id] then
+            r.lowElixir = true
+        else
             r.elixir = "present"
             -- Show the first expiring match even when a second buff lasts longer.
             if left and (not r.elixirLeft or left < r.elixirLeft) then r.elixirLeft = left end
         end
         if not r.elixirInfo or #r.elixirInfo < 230 then
             local label = name
-            if not fits then label = name .. " (other)"
+            if lowElixirs[id] then label = name .. " (low)"
             elseif left then label = name .. " " .. B.TimeLeft(left) end
             r.elixirInfo = r.elixirInfo and (r.elixirInfo .. ", " .. label) or label
         end
@@ -294,19 +376,17 @@ function B.Observe(r, aura, left, wellFed, unit)
 end
 function B.Finish(r, complete, wellFed)
     r.complete = complete and not r.truncated
-    if complete then
+    if r.complete then
         if r.flask == "unknown" then r.flask = "missing" end
         if not r.foodInfo and wellFed then r.food = "missing" end
-        if r.profile then
-            if r.elixir == "unknown" then r.elixir = "missing" end
-            if r.firewater == "unknown" then r.firewater = "missing" end
-        end
+        if r.elixir == "unknown" then r.elixir = r.lowElixir and "low" or "missing" end
+        if r.profile and r.firewater == "unknown" then r.firewater = "missing" end
     elseif r.food == "low" then r.food = "unknown" end
     return r
 end
 
 -- Respond to updated leaders with only recognized consumable effects.
--- The receiving client applies its own class and role rules to the IDs.
+-- The receiving client grades the reported aura IDs.
 local foodCodes = {present = "P", missing = "M", low = "L", unknown = "U"}
 local foodStates = {P = "present", M = "missing", L = "low", U = "unknown"}
 function B.Pack(r)
@@ -318,7 +398,7 @@ end
 function B.MergeReport(r, packet, spellName)
     local complete, grade, foodTime, effects = packet:match("^([01])([PMLU])(%d+)(.*)$")
     if not complete or not M.Integer(tonumber(foodTime), 0, 86400) then return false end
-    local other = {class = r.class, profile = r.profile, hybrid = r.hybrid,
+    local other = {profile = r.profile,
         flask = "unknown", elixir = "unknown", firewater = r.firewater == "skip" and "skip" or "unknown",
         food = foodStates[grade], foodLeft = tonumber(foodTime) > 0 and tonumber(foodTime) or nil}
     if complete == "0" and (grade == "M" or grade == "L") then return false end
@@ -334,12 +414,13 @@ function B.MergeReport(r, packet, spellName)
         count, effects = count + 1, rest
     end
     B.Finish(other, complete == "1", false)
-    for _, key in ipairs({"flask", "food", "elixir", "firewater"}) do
+    for _, key in ipairs(B.readyFields) do
         -- A positive reading wins over an apparent absence. Keep richer
         -- local detail when both clients can see the same category.
         local state = other[key]
         if (state == "present" and (r[key] ~= "present" or (not r[key .. "Left"] and other[key .. "Left"])))
-            or (r[key] ~= "present" and (state == "low" or (state == "missing" and r[key] == "unknown" and not r[key .. "Info"]))) then
+            or (r[key] ~= "present" and (state == "low" or (state == "missing" and r[key] ~= "low"
+                and (other[key .. "Info"] or (r[key] == "unknown" and not r[key .. "Info"]))))) then
             r[key], r[key .. "Info"], r[key .. "Left"] = state, other[key .. "Info"], other[key .. "Left"]
         end
     end
@@ -380,12 +461,16 @@ local function hand(off)
         if entry.hasEnchant and entry.enchantType == Enum.ItemEnchantType.Temporary then
             if not valid(entry.enchantID) then return -1 end
             id = entry.enchantID
-            if coatings[id] then return id end
+            if coatings[id] then
+                local left = entry.timeLeft
+                return id, safe(left) and type(left) == "number" and left >= 0 and left or nil
+            end
         end
     end
     return id
 end
-function B.OwnWeapons() return hand(false), hand(true) end
+B.WeaponHand = hand
+function B.OwnWeapons() return hand(false), (hand(true)) end
 local function describe(id)
     return coatings[id] or (id == 0 and "Missing" or id == -1 and "Unknown" or ("Unverified enchant #" .. id))
 end
@@ -404,10 +489,11 @@ function B.State(r, key)
 end
 function B.Summary(rows, expected)
     local totals = {ready = 0, attention = 0, unknown = math.max(0, expected - #rows), expiring = 0}
-    for _, key in ipairs(B.fields) do totals[key] = 0 end
+    local fields = B.CheckFields(rows)
+    for _, key in ipairs(fields) do totals[key] = 0 end
     for _, r in ipairs(rows) do
         local bad, unknown = false, false
-        for _, key in ipairs(B.fields) do
+        for _, key in ipairs(fields) do
             local state = B.State(r, key)
             if state == "missing" or state == "low" then
                 totals[key], bad = totals[key] + 1, true

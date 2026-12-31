@@ -1,8 +1,204 @@
-# Cool Guild Tools — 0.9.67
+# Cool Guild Tools — 0.9.143
 
 One addon includes the guild search field, shared role/spec ledger, four raid
 rosters and the Professions tab. The former Guild Lookup runtime is included in
 the same manifest and private namespace. It no longer needs a separate addon.
+
+**Open `/cgt bar` outside an instance to preview cooldown progress.**
+Choose **Bars** to see each spell's class color and adjust the length,
+height, timer size, fill opacity and direction. Saved List layouts switch
+to Bars and keep their rows per column.
+
+Use the three location checkboxes to control live visibility. All start
+enabled. Battlegrounds includes arenas and Dungeons includes scenarios.
+Use **A-Z** or drag one spell onto another to swap positions. **Original**
+restores the default order. Click the style buttons to cycle through fonts,
+text colors, textures, borders and backgrounds. Settings apply per character.
+
+**Plan Soulstones before the raid.** The gem beside Engineering counts
+all warlocks on the selected team. In Raid Rosters, select the team and
+click a warlock. Officers and the guild master can click the Soulstone
+gem below the specs, then click a highlighted player to save the pairing.
+Right-click a roster row or press Cancel to leave the assignment unchanged.
+Use Clear target to remove the pairing.
+Moving a player between groups preserves the plan. Removing either player
+clears the pairing. Hover over the warlock to see the target. A Soulstone
+icon marks each planned recipient. Hover over their row to see the caster.
+
+Both clients need 0.9.97 for saved plans. The assigned guild warlock gets
+a local message when the plan loads or changes. Missed updates can sync
+when an officer with the plan is online. When both players are grouped,
+the bar uses the saved pairing. A five-second popup shows the warlock their
+target on assignment, when the target joins and when the cooldown returns.
+Enabled ready checks also trigger it if the warlock has a usable stone.
+CGT skips reminders when it can see a Soulstone buff on the target.
+At the start of a Blizzard pull countdown, a warlock with a ready stone
+gets a private reminder unless their target is covered or CGT can see
+their own Soulstone on another group member. With partial buff information
+CGT asks the warlock to check. Cancelling the countdown clears the reminder.
+The violet bar along the top drains over five seconds. The Group Finder
+applicant chime plays when the popup opens and again halfway through.
+Preview the popup locally with `/cgt stone` on any class.
+An expired timer without a confirmed stone
+prompts a bag check. Conflicting team targets require a live assignment.
+
+**Override Soulstone or assign Rebirth live.** As group leader or raid assistant, unlock
+the bar, target a group member and Shift-click the caster's live cooldown.
+Repeat with the same target to clear it. Hover for the full target.
+With player names enabled in Bars, a violet gem marks the Soulstone
+recipient next to the timer. Short names leave more space for the warlock.
+The caster gets a local notice. These are instructions only. Assignments
+use live addon messages and require 0.9.95 on receiving clients. Reassign
+after a reload, a missed message or a late arrival.
+
+**Install 0.9.87 or later on both clients for Forever cooldown reports.** CGT matches
+the full character name when receiving reports and sending addon whispers.
+Run `/cgt cd debug` on both players to diagnose a missing cooldown.
+After a fight, `/cgt cd status` shows combat scans, chat restrictions,
+messages sent and received, visible uses and hidden cast events.
+**Flag starts** counts estimates started from the caster's readable
+cooldown activity flags when the timer itself was hidden. CGT reads those
+flags during the cooldown event. Shamans can also detect Mana Tide through
+a readable totem slot. **Last local combat estimate** identifies the last
+spell detected on your client, the signal used and whether chat was locked.
+During chat lockdown other players may see your previous status until CGT
+can send an updated timer. CGT never uses incoming whispers as timer data.
+Both players should update for this fallback. If neither a cast nor a
+message reaches you, Alt-click a teammate's unlocked icon or bar to start
+a local estimate. A fresh owner measurement corrects it automatically.
+
+**Request a spell** by clicking another player's unlocked bar or icon.
+CGT whispers only the caster, for example “JUMP SCARED has requested INNERVATE”.
+Requests are limited to one every two seconds. Dragging, previewing and
+using assignment or timer shortcuts never sends a request.
+
+**Cast announcements** are configured per character in `/cgt bar` and work
+with the bar hidden. The caster needs CGT. Recipients can read the messages
+without installing it. CGT displays two spell icons on either side of the
+message. Use `/cgt cd test` to preview examples locally without sending chat.
+
+- **Whispers** privately tells the recipient of Soulstone, Innervate or Power Infusion.
+  Creating a Soulstone stays silent.
+- **Group chat** announces Mana Tide Totem and Fear Ward to the raid,
+  party or instance group. In regular raids, Mana Tide also sends one
+  party message to the shaman's subgroup. In raids, **Group chat** also
+  announces Grounding Totem and Last Stand once to the raid. Grounding Totem
+  has no cooldown bar entry. **Add BoP** includes Blessing of Protection.
+- **/say** announces Rebirth and Divine Intervention in PvE instances.
+  These spells also whisper their target when enabled. Group chat can
+  carry the announcement if /say is unavailable.
+- CGT skips automatic calls during chat lockdown and in battlegrounds or
+  arenas. It skips target whispers when the recipient cannot be verified.
+
+**Click Role, Prof. or Team in the guild roster to sort the list or your current search results.**
+Click again to reverse the order. Role groups tanks, healers and DPS. Prof. sorts
+by the profession names in icon order. Team sorts by initial, then team name.
+Empty entries stay at the bottom. Right-click a custom header to clear the sort,
+or click a Blizzard header to switch columns. Closing the roster resets the sort.
+
+**Use `/cgt` to open Raid Tools and `/cgt help` for the command list.**
+The existing shortcuts also accept a space after `/cgt`. Commands ignore
+capitalization and extra spaces. Messages about permissions and restrictions
+appear only in your own chat.
+
+| Command | Shortcut | Action |
+|---|---|---|
+| `/cgt` | | Open Raid Tools |
+| `/cgt rl` | `/cgtrl` | Toggle Raid Tools |
+| `/cgt party` | `/cgtparty` | Open the consumables usage grid |
+| `/cgt ready` | `/cgtready` | Preview the ready check locally |
+| `/cgt cd` | `/cgtcd` | Open cooldown settings and the bar. Add `status` for diagnostics or `sync` to request reports as leader or assistant |
+| `/cgt cd test` | `/cgtcd test` | Preview spell alerts locally without sending messages |
+| `/cgt cd debug` | `/cgtcd debug` | Enable local cooldown diagnostics. Add `off` to stop |
+| `/cgt bar` | `/cgtbar` | Configure the bar. Add `show` or `hide` to change visibility |
+| `/cgt assist` | `/cgtassist` | Check saved assists. Raid leaders can add `apply` and an optional team number from 1 to 4 |
+| `/cgt setup` | `/cgtsetup` | Edit character setup |
+| `/cgt prof` | `/cgtprof` | Detect your professions |
+| `/cgt recipes` | `/cgtrecipes` | Retry the recipe scan |
+| `/cgt craftcd` | `/cgtcraftcd` | Check crafting cooldowns |
+| `/cgt sync` | `/cgtsync` | Request guild data |
+| `/cgt lookup` | `/guildlookup` | Show guild roster diagnostics |
+
+**0.9.84 opens the floating bar and settings in one click.** Choose
+**Raid Tools → Cooldowns** or type `/cgtcd`. The shortcut for checking
+crafting cooldowns is now `/cgtcraftcd`.
+
+**0.9.83 refreshes player cooldowns just before a pull.** CGT reports at
+the start of a Blizzard countdown, including DBM's `/pull`. For countdowns
+of at least five seconds it checks again about two seconds before the pull.
+Cancelling the countdown or starting the encounter stops the pending check.
+
+**0.9.82 refreshes cooldowns on resurrection, reconnect and boss pulls.**
+The tracker also checks for instance changes without a loading screen.
+Overlapping events share a single report.
+
+**0.9.81 checks player cooldowns on group and dungeon entry.** Install
+this version on both clients. Neither player needs to open the tracker
+or cast a spell. Use `/cgtcd status` to check which peers have reported.
+
+**0.9.80 adds private retries for player cooldowns.** Update both clients.
+Paladins share their Guardian's Favor adjustment when readable. Hover a
+cooldown to see its source or use `/cgtcd status` in a party.
+
+**0.9.79 shows the floating cooldown tracker only in instanced content.**
+Use `/cgtbar` anywhere to preview your layout.
+
+**0.9.78 removes the black strip from cooldown icons.** Horizontal and
+vertical layouts now use large outlined numbers over the spell artwork.
+
+**0.9.77 keeps saved roster badges visible during chat restrictions** when
+WoW still exposes enough information to identify the row. Existing raid
+timers continue as estimates if connection status becomes unreadable.
+
+**0.9.76 groups ready-check reports by consumable.** Each affected
+category gets its own message with the names of the players who need it.
+
+**0.9.75 adds stacked cooldown progress bars.** Open `/cgtbar` and choose
+**Bars** to adjust the length and choose a fill or drain animation.
+
+**0.9.74 adds horizontal, vertical and list layouts for raid cooldowns.**
+Use `/cgtbar` to adjust scale, spacing and wrapping with a live preview.
+Dragging keeps the same point under your cursor during roster refreshes.
+
+**0.9.73 adds a floating raid cooldown bar.** Use `/cgtbar` to choose from
+20 abilities and configure one icon per player and ability. The bar works
+in parties and raids with Raid Command closed.
+
+**0.9.95 shows each player's ready response for 20 seconds.** Preview the local check with
+`/cgtready` outside combat. The preview sends no messages. Use
+`/cgtcd status` for a local summary of cooldown reporting.
+
+**0.9.70 preserves Raid Usage and Party Usage across `/reload`.** Update
+everyone to preserve each player's counters. Reopen the grid with
+`/cgtparty`. Events during the loading screen may be missed.
+
+Open **Session history** to review previous raids or parties by date and
+location. Select an attempt with the usual pull menu. **Back to live**
+returns to the running log without stopping it. Starting a new log archives
+the previous one if it has uses or pulls. Each character keeps ten previous
+sessions plus the latest log, with the oldest archived session removed first.
+
+**0.9.69 tracks weapon coatings in Raid Usage.** Update each party or raid
+member so their client can report applications on both hands even when
+the cast is missing. CGT compares temporary enchant IDs and remaining
+time, and checks item charges when a refresh is ambiguous. Pre-existing
+coatings establish the starting state. A use can go unrecorded if the
+client hides both the cast and the weapon data.
+
+**0.9.68 scans recipes automatically.** Each character checks the guild
+recipe directory in small batches at login or reload, when a profession
+opens or updates, and after learning a recipe. CGT shares new matches with
+the guild. It keeps earlier reports when a scan is incomplete and waits
+while you are in combat or editing your recipe list.
+
+If a profession is high enough for a listed craft but nothing is detected,
+CGT offers to open it once per character and profession. Choose **Later**
+to dismiss the prompt. Open your profession at any time or run
+`/cgtrecipes` to retry and see the detected count.
+
+Use **Professions > Recipes > My recipes** to correct partial results.
+Check or uncheck recipes, then click **Save & share**. Automatic scans
+respect saved exclusions. Recheck a recipe and save to share it again.
 
 **0.9.67 adds shared team colors.** Officers and the guild master can
 select a team under **Raid Rosters**, click **Edit team**, choose a color
@@ -68,8 +264,7 @@ and the local client hotfix cache. The addon bundles costs with each release.
 Future hotfixes may change them.
 Update guild members to 0.9.57 for expanded reports. Older recipe reports
 still load. Large selections use one versioned bitmap in a guild message.
-Scanning is manual. Each character should review and share their list
-again after learning a recipe. The addon automatically resends saved reports.
+The addon automatically resends saved reports.
 
 **0.9.53 adds Goblin Sapper Charge and a guild recipe directory.**
 Open **Professions > Recipes > My recipes** and press **Scan**. The scan
@@ -110,7 +305,7 @@ also post a named consumables report.
 
 **0.9.46 adds named consumable reports.** Consumables announces the results
 in raid or party chat. Private check shows the same results locally. Updated
-clients can supply missing buff details. The Onyxia checks have been removed.
+clients can supply missing buff details.
 
 **0.9.45 recognizes hybrid elixirs and corrects direct Armory links.**
 Tank and damage paladins can use physical, Arcane or Holy Power elixirs.
@@ -236,8 +431,8 @@ appears on the leader's roster row, follows group moves and clears on removal.
 The saved designation syncs between 0.9.23+ clients and does not change the live
 raid's leader or permissions.
 
-**0.9.22 adds inline check overviews and a pull-timer toggle.** Consumables and
-Onyxia results show local green checks, red crosses, expiry and unknown totals
+**0.9.22 adds inline check overviews and a pull-timer toggle.** Consumable
+results show local green checks, red crosses, expiry and unknown totals
 below the action buttons. **Hide summary** clears them without a popup. Pull 10
 stays pressed and gold while active; click **Cancel pull** to stop the countdown.
 
@@ -252,7 +447,7 @@ trades or loot-council decisions; loot history is local in this first version.
 Raid Rosters replaces the Sync button. Each team's raid days and CET start
 time appear below its tab name; officers can edit them. **Leader tools** or
 `/cgtrl` opens a movable panel with ready check, a shared 10-second pull countdown,
-Onyxia necklace checks and flask/food checks for the current raid/party. Reports
+and flask and food checks for the current raid or party. Reports
 distinguish missing data from Unknown and call out flasks with less than five
 minutes remaining. Automatic roster synchronization continues; `/cgtsync`
 requests a manual reconciliation when needed.
@@ -262,7 +457,7 @@ show Arcanite, Mooncloth and Cured Rugged Hide (Salt Shaker). Click a card or
 **Cooldowns** to see crafters, time remaining, report age and online status.
 Use **Ready only**, search, or click a crafter to whisper them. Your own report
 updates on login/reload, after relevant crafts and hourly; **Refresh my CDs**
-or `/cgtcd` requests an explicit read. Offline or stale reports are estimates,
+or `/cgtcraftcd` requests an explicit read. Offline or stale reports are estimates,
 and unreadable data stays Unknown. This does not change profession detection's
 login/reload-only schedule.
 
@@ -381,6 +576,8 @@ Invite team attempts guests by name because their online status is unknown;
 WoW reports availability/errors. Grouped guests and duplicate names are skipped,
 and a removed entry is checked again before sending its invitation. Auto groups
 matches a joined guest by full name/realm, then uses their actual raid GUID/index.
+On Forever, enter the full first name and surname with a space. Auto groups
+rechecks late name updates and reports unmatched guests in its status.
 Guest-only rosters can wait for arrivals. Same-name players on different realms
 are kept distinct. Class/spec/role are manual; guild-only profile
 requests and profession editing are not offered for guests.
@@ -464,7 +661,7 @@ decorations. Native.lua is unchanged from the user-verified working version.
 **Migration:** the display name is Cool Guild Tools. The technical folder and
 SavedVariables name remain `ForeverRaidTeams` / `ForeverRaidTeamsDB`, so all
 existing rosters, roles, specs and professions survive. Run Install.ps1 to install
-all twenty-two runtime files and the MIT license, and move the old `AddOns/GuildLookup` folder to a dated
+all runtime files and the MIT license, and move the old `AddOns/GuildLookup` folder to a dated
 workspace `.backups/GuildLookup-*` directory. No saved-data files are moved or
 edited. Restart WoW afterwards. For manual installation, keep only the combined
 `ForeverRaidTeams` folder enabled; remove the obsolete GuildLookup addon folder.
@@ -520,7 +717,7 @@ missing items, restricted values or failed APIs are Unknown. An entirely failed
 read preserves the saved report. Two matching reads confirm a report. Login and
 hourly checks defer during combat/restrictions; relevant successful crafts also
 schedule a read. Other transmutes recheck Arcanite's actual API result without
-assuming a shared duration. `/cgtcd` prints your detected states for testing.
+assuming a shared duration. `/cgtcraftcd` prints your detected states for testing.
 
 Cooldown reports use five numbers per player in a separate, bounded 1000-player
 table under the existing guild SavedVariables. Owners publish their own readings;
@@ -622,8 +819,20 @@ the role before painting. Hidden rows release their player-name interaction
 targets but retain small numeric/icon/layout state. Header-pool rebuilds are
 handled immediately, including direct native rebuilds outside list refreshes.
 Saved GUID roles and an index of at most 80 assigned names can render before
-the live guild-member cache arrives. Protected or genuinely unavailable identities
-show **?** without hiding or changing the column layout; an unset role is **-**.
+the live guild-member cache arrives. During chat restrictions, accessible
+names or known GUIDs allow read-only badges. A row with no accessible match
+clears the previous player's badges. An unset role is **+**.
+
+In battlegrounds or during chat restrictions, **Saved roster** uses the
+last guild directory available in this session. It opens automatically when
+all visible native identities are hidden. Search and sort the saved roles,
+professions and team initials, hover for details, click to isolate one name
+or right-click to clear the filter. Online status may be stale. Choose
+**Live roster** for Blizzard member actions where available. Saved rows
+never forward clicks to a hidden native player. A reload inside a restricted
+instance may leave the directory unavailable until guild data returns.
+With the guild roster visible, `/guildlookup` reports whether chat is paused
+and how many visible rows CGT can identify. No names are printed.
 The initial server data itself cannot be preloaded before the server provides it.
 
 The regression harness checks 100 open/close cycles without new UI objects or
@@ -741,15 +950,36 @@ checks and start a log without a guild rank or a saved team.
 - **Ready check** starts Blizzard's ready check and posts a named consumables
   report. The same applies to a native ready check when the game identifies
   you as the initiator, even when the panel is closed.
+- Turn off automatic CGT popups and reports with `/cgt ready off` or the
+  **CGT ready checks** checkbox in `/cgt bar`. Blizzard's ready check and
+  manual consumable checks still work. Restore with `/cgt ready on`.
+- A ready check outside combat opens a movable popup for 20 seconds. The
+  **Ready** column shows each player's native **Yes** or **No** independently
+  of their buffs. **Waiting** becomes **No reply** when the check ends without
+  a visible answer. Offline players are labeled separately. Up to 20 players
+  fit at once. Scroll for more or close early with the X.
+- The popup and automatic chat report check flasks, food, elixirs and
+  Firewater. Leaders and assistants see confirmed gaps first. Other members
+  see their own row first. Red crosses mark missing effects, **Low** marks
+  under-tier food or elixirs and **?** marks unreadable data. The initiator gets private
+  CGT buff reports. Other observers rely on locally visible effects.
 - **Pull 10** starts Blizzard's shared 10-second countdown, without requiring DBM.
   While active, the button stays pressed and gold and reads **Cancel pull**.
   Click again to cancel the shared timer. Native start/cancel events and expiry
   reset its state; reopening during an active pull restores the cancel action.
 - **Consumables** checks the current group, then automatically posts a named
-  report to party, raid or instance chat. Players with the same issues share one label.
-  Ready players, players with good buffs but unverified weapons, and players
-  whose buffs could not be verified are listed separately. Confirmed gaps,
-  low food and expiring buffs take priority so each player appears once.
+  report to party, raid or instance chat. Each affected category gets its
+  own message in order of flask, food, elixir, Firewater and weapon buff.
+  Players appear under every applicable category. Separate labels identify
+  missing buffs, low-tier food or elixirs and buffs expiring in under five minutes.
+  Players with no confirmed issues are grouped separately by readiness,
+  unverified weapons or unverified buffs.
+- When the raid leader runs a public consumables check or an automatic
+  ready check report, CGT whispers each affected raider about low-tier
+  food or elixirs and about flasks, food or elixirs with under five minutes
+  remaining. Timers show time left at the scan. Warnings are
+  combined and limited to one per player per minute. Assistants do not
+  send warnings. Missing or unreadable buffs alone never trigger one.
 - **Private check** runs the same scan without posting to chat. Both checks
   display one row per player. Hover for names of effects,
   food strength, eligible elixirs and individual weapon results. A clock marks
@@ -763,14 +993,14 @@ checks and start a log without a guild rank or a saved team.
     leaves expiry unverified.
   - **Food 45+** compares the active effect against level-45 cooking bonuses
     (+20 primary stat or Spirit, +40 attack power, +28 spell damage or +44
-    healing). Lower values show Low. Different dishes can share the same buff,
+    healing). Dragonbreath Chili also qualifies on its own. Lower values show Low. Different dishes can share the same buff,
     so this grades equivalent strength when readable, not the item itself.
-  - **Elixir** requires one recognized option suited to class and role. Raid
-    roles, saved assignments and reported specs help resolve hybrids. Extra
+  - **Elixir** accepts any recognized raid-tier option regardless of class,
+    role or specialization. Players can combine different types. Extra
     recognized elixirs appear on hover with their remaining time when known.
-    Tank and melee paladins also qualify with Arcane, Greater Arcane or Holy
-    Power. Enhancement shamans also qualify with Arcane, Greater Arcane or
-    Nature Power. Ambiguous roles remain unverified.
+    Standard Arcane, Cleric's and Mageblood require their Greater versions.
+    Lesser Agility, Agility, Greater Agility, Strength and Lesser Intellect
+    count as low tier. A qualifying elixir takes priority.
   - **Firewater** checks melee and tanks for Winterfall or Distilled Firewater
     or Juju Might independently of their elixir.
   - **Weapon** checks recognized stones and oils on each equipped weapon.
@@ -801,37 +1031,138 @@ to scale (65-150%), and **Reset size** to restore defaults. Position, dimensions
 and scale persist across reloads. A fixed 28-row pool adapts to the available
 space in each tab. Smaller layouts show fewer rows and scroll normally.
 
-Open **Cooldowns** with `/cgtcd`. Search by player or ability. Hover a row
-to see when the player last reported. Leaders and raid assistants can use
-**Sync now** to request a fresh snapshot once every five seconds.
+Click **Cooldowns** or enter `/cgtcd` to open settings and enable the
+floating bar. Closing settings leaves the live tracker running. Hover an
+unlocked icon to see the last report. Leaders and assistants can use
+`/cgtcd sync` to request a fresh snapshot once every five seconds.
+It appears automatically while grouped in a dungeon, raid instance,
+battleground, arena or scenario. Leaving hides the display while the group
+continues tracking cooldowns. Outside instances the settings window shows
+examples until you close it. The Raid Tools tab remains available.
+**Core** selects Rebirth, Soulstone, Mana Tide Totem, Innervate and Blessing
+of Protection. Change individual spells or choose **All** or **None**.
+The selection affects your display only. Your own abilities still report
+to the rest of the group.
+
+- **Horizontal** fills each row from left to right. **Vertical** stacks
+  icons from top to bottom. Each layout remembers its wrap setting.
+  A blue inner border distinguishes Reincarnation from Rebirth.
+- Icon countdowns show seconds below 100 seconds and rounded-up minutes
+  for longer timers. Hover an unlocked icon for the full timer. Bars
+  always display minutes and seconds.
+- **Bars** shows the player's first name beside the spell icon. Hover an
+  unlocked bar for the spell and full player name. The preview uses a
+  different sample first name for each class. Adjust **Bar length**
+  from 140 to 440 px, **Bar height** from 22 to 44 px, **Timer size** from
+  10 to 18 px and **Fill opacity** from 20 to 100%. **Fill toward ready** grows from left
+  to right. **Drain toward ready** shows the fraction of time remaining.
+  An elapsed spell timer shows amber **~Ready** until the owner confirms.
+- Preview mode cycles through ten seconds of cooldown and two seconds
+  of readiness per ability. Gray icons show countdowns. Full-color icons
+  with green checks show ready examples. Preview timers stay local.
+- Drag an icon or the grip to move the bar. Scroll over it to resize.
+  Right-click to return to settings. The sliders adjust scale (50–200%),
+  spacing (0–20 px) and icons per row or column (1–40). Large groups
+  wrap or scale down automatically to stay within the screen.
+- Disable **Player names** for icons only or compact bars. Hover to see the player, spell
+  and report age. **Lock bar** lets clicks pass through. Use `/cgtbar` to
+  unlock it. `/cgtbar hide` disables the bar, and `/cgtbar show` enables
+  automatic visibility in instances again.
+- Green checks indicate confirmed readiness. Reported timers appear in white
+  on bars and light blue on icons. Amber timers are estimates and **?** means unverified. **~OK**
+  on an icon means the last known spell timer has elapsed. **Unreported**
+  includes potential abilities by class until a player reports. This does
+  not confirm that they learned a particular talent. With no matches the
+  settings panel previews the selected icons until you close it.
 
 - CGT 0.9.65+ automatically shares known cooldowns with the current group
   through hidden party, raid or instance messages. The window can stay closed.
-  Clients refresh on joining, tracked casts, ready checks, pull countdowns,
-  combat end and encounter end, with a 30-second periodic check. Leaving
-  the group releases the timers. No cooldown history is saved to disk.
+  Clients refresh on login, reload, reconnect, group or instance entry,
+  resurrection, tracked casts, cooldown changes, ready checks, pull countdowns,
+  encounter start and end, and combat end. A 30-second periodic check
+  covers quiet periods. Releasing as a ghost does not trigger a resurrection
+  report. A brief chat lock gets a delayed rescan when possible. Leaving
+  the group releases the timers. Only active deadlines and durations are
+  saved at logout. Matching players resume as estimates until a fresh report.
+- On group entry, reload or zoning, CGT checks for missing reports after
+  the initial broadcasts. Any member can request a fresh group report.
+  Nearby requests share one staggered reply per client. A second local
+  scan catches late spellbook or talent data. Group requests and replies
+  run with both displays closed and respect chat restrictions.
+  `/cgtcd status` counts recent peer reports separately from your own
+  scan. An accepted send alone cannot confirm delivery.
+- For a two-player test, enable `/cgt cd debug` on both clients. Enter the
+  dungeon one at a time and wait five seconds after the second player loads.
+  Run `/cgt cd status` on both before casting. Look for **1 of 1 peers
+  reported**, the spell and **Group report** or **Private reply**. The
+  paladin sees the BoP duration and its source. Compare accepted sends,
+  received reports, empty replies, chat restrictions and the last rejection.
+  Counters cover the current debug session. The hidden count covers the
+  shared raid message prefix. Output stays local and resets with
+  `/cgt cd debug off` or a UI reload. No packet log is saved.
+- With the live bar visible, CGT can ask a group member for
+  a private snapshot after a missed broadcast or observed cast. These
+  rate-limited addon whispers require 0.9.80 on both sides. A reply is
+  accepted only from the requested group member for eight seconds.
+  The reporting player can leave the tracker closed. A group chat lock
+  also pauses private retries.
+- Hover a timer to distinguish group reports, private replies and local
+  observations. An owner estimate means the sender also lacks a fresh
+  measurement. The paladin's active Guardian's Favor trait rank adjusts the
+  starting estimate for Blessing of Protection. A measured timer wins.
 - **Ready** means the owner recently reported a clear cooldown. It does
   not check mana, range or target eligibility. **Last ready** means the
-  report is stale or communication is restricted. **No report** means
+  report is stale or communication is restricted. The bar shows amber
+  **~Ready** or **~OK** until a visible use or fresh report changes it.
+  Hover for the age of the last confirmation. Soulstone requires a fresh
+  inventory check. **No report** means
   CGT has not received a snapshot from this player.
-- A blue bar counts down a reported timer. An amber **~** marks an estimate.
+- Each bar uses the spell's class color. Blessing of Protection and Divine
+  Shield both use paladin pink. Amber edges and timers mark estimates.
   A visible cast can restart a timer using that player's last measured
-  duration or a readable base duration for a first cast. Expired estimates
-  show **Unknown** until confirmed. When the game hides both casts and
+  duration, a readable base duration or a fallback estimate for a first cast.
+  A newly applied buff can also identify the caster when the game exposes
+  its source and application time. During gaps the timer subtracts elapsed
+  game time from the last known remaining duration. The bar can request
+  confirmation after expiry. Soulstone still requires a stone in bags.
+  When the game hides both casts and
   cooldowns, CGT can miss uses and resets until the next report.
 - Tracked abilities include Rebirth, Soulstone, Mana Tide Totem, Innervate,
   Tranquility, Divine Shield, Blessing of Protection, Lay on Hands, Divine
   Intervention, Power Infusion, Fear Ward, Shield Wall, Last Stand, Ice
-  Block, Vanish and Feign Death. Soulstone tracks the item cooldown and
+  Block, Vanish, Feign Death, Reincarnation, Challenging Shout, Challenging
+  Roar and Evocation. Soulstone tracks the item cooldown and
   requires a stone in bags to report ready. It does not identify a target.
 - Combat alone permits cooldown reports and private usage totals if the
   chat API is available. Chat lockdown suspends communication. Raid
   actions and consumable scans still require their existing safety checks.
 
+The usage grid shows each player's reported spec or saved roster spec.
+Hover the name for details. A class icon means the spec is unknown.
+New histories save the latest known spec per player for the session.
+The Σ column totals uses, with separate Dark Rune and Demonic Rune columns.
+
+During active raid tracking, the raid leader privately suggests stronger
+versions of recognized lower-tier potions and elixirs. CGT uses observed
+casts, newly applied buffs and private reports from updated players.
+It skips existing buffs when scanning a player for the first time.
+Each distinct use gets its own whisper, even for the same potion within
+a minute. CGT matches duplicate observations and queues reminders until
+combat and chat restrictions end. Ready check warnings keep their separate
+one-minute limit. These tips add no columns.
+
+When you enter a raid instance as raid leader, choose **Start tracking** to
+record consumable usage immediately. Uses before you accept are not counted.
+**Not now** skips the prompt for this visit, including UI reloads. You can
+still start manually. Active logs continue without a prompt.
+
 Open `/cgtparty` for the current group's consumable grid. In **Party usage**,
 choose **Start log** and **End log**. In **Raid usage**, use **Start raid**
 and **End raid**. Closing the panel keeps recording. Ending a log preserves
-the results until you start another log, reload or log out.
+the latest results for review across reloads and logins. A UI reload
+resumes an active log if CGT can verify your permissions, group category
+and at least one previous teammate within 30 seconds. A normal login
+keeps the previous results without resuming recording.
 
 A premade party uses party chat even inside a dungeon. A separate instance
 group uses instance chat. Switching between those groups, leaving the group
@@ -865,9 +1196,23 @@ same party to a raid keeps the totals.
   once. Recognized potion, stone and oil casts count when they succeed.
   Checking repeatedly or swapping equipment adds no uses. Some dishes and
   potions share effects. The log groups these together.
-- Updated group members privately share only their own recognized counts
-  with the requesting leader or assistant. A blue + marks a reply for the
-  current view. Version 0.9.48 tags pull reports with the encounter ID
+- Starting a log asks each CGT client in the group to record its own uses.
+  Keep everyone on 0.9.124 or later for the improved detection and retries.
+  Players can be outside the leader's visible range or in another zone as
+  long as they remain in the same group and can exchange addon messages.
+  Each client privately sends its cumulative counts to the requesting leader
+  or assistant. The leader retries enrollment after three seconds when
+  replies are missing and refreshes the group every 30 seconds.
+- In the live whole-group grid, **reporting** counts online teammates who
+  replied within the last 75 seconds. A blue **+** marks a recent reply.
+  An amber **?** means waiting or stale. Hover a name for the last report age.
+  The recorder is excluded from that fraction. In history and pull views,
+  **+** means a report was received for that view.
+- Each client can record its own readable buffs and successful casts during
+  combat, including while chat is locked. Failed sends retry with increasing
+  delays up to ten seconds. Fresh requests also resend the current attempt
+  and repeat recently completed attempts once.
+  Version 0.9.48 tags pull reports with the encounter ID
   and start time. An ambiguous match is ignored. Older clients can still
   contribute whole-raid totals.
   Local and reported counts use the higher total for each effect to avoid
@@ -929,8 +1274,27 @@ one login deadline plus events, without idle or per-frame polling.
 Open **Raid Rosters → Attendance** for the selected team's ledger. The latest
 twelve raid dates appear chronologically across the table. Click a date heading
 to select it; the cards show that raid's present/absent counts and the team's
-overall rate across complete saved dates. Checked means present, unchecked means
-absent, `-` means the player was not rostered, and `?` means the date is syncing.
+overall rate across complete saved dates. A green check means present, a red X means
+absent, `-` excludes the date from the player's rate, and `?` means the date is syncing.
+
+Officers can click the padlock beside a date to lock or unlock that raid.
+A gold lock prevents edits, bulk actions, moves and deletion on updated clients.
+The lock syncs with attendance and does not change the 12-date history limit.
+
+Player percentages, progress bars, date counts and the overall rate share
+a color scale. Perfect attendance is green, 75% is yellow, 50% is orange
+and 25% or below is red. Unrated players stay gray.
+
+**Recording a replacement** — Turn off **Current roster only** and click
+the original player's dash for that date to mark them absent. Check the
+replacement's box to mark them present. Right-click a checkbox to exclude
+the date from that player's rate. **Undo** reverses the last manual edit.
+
+If a player has no row, select a date and click **+ Player**. Enter their
+full guild name or enter a guest name and choose a class. The player starts
+absent. Check their box if they attended. A date supports up to 40 entries
+without changing the 20-player raid team. Update to **0.9.125** to see
+all entries beyond the first 20.
 
 **New raid** opens a date form, prefilled for today. Creating a date snapshots
 the team's current lineup, including guests; choosing an existing date opens it
@@ -948,9 +1312,9 @@ attendance from the view. A shared deletion marker prevents stale caches from
 restoring it. The bounded twelve-date window includes these hidden markers;
 deleted dates can be explicitly recreated within that window.
 
-**Raid actions** offers **Copy lineup to date** (attendance starts unchecked),
+**Raid actions** offers **Copy lineup to date** (everyone starts marked absent),
 **Move raid to date** (keeps lineup and checks, removes the old date), **Mark all
-present**, and **Clear all checks**. Bulk changes require confirmation. Copy and
+present**, and **Mark all absent**. Bulk changes require confirmation. Copy and
 move refuse to overwrite an active destination raid, and management actions
 recheck permissions and whether their source changed while a form was open.
 
@@ -960,8 +1324,11 @@ players. Rates count only raids that included that player in a complete snapshot
 unrostered dates are not absences. A player with no recorded raids shows `--`.
 
 Drag the header, resize from the corner, or use **- / + / Reset** to adjust the
-window. Only five local layout numbers persist. Twenty row controls are reused;
-computed history, record references, search, filters, Undo and refresh timers are
+window. **Fit all** centers the filtered list, returns to the first row and
+scales down as needed for a screenshot. Very long histories still page at
+35% scale. **Reset** restores the default size. Only five local layout
+numbers persist. Row controls are created as needed and reused.
+Computed history, record references, search, filters, Undo and refresh timers are
 released on close. Attendance uses a bounded per-team sync protocol
 and adds no idle polling. Missed dates catch up from an online officer's cache.
 Attendance-sync users need **0.9.41+** for managed raids and deletion support;
@@ -1142,8 +1509,8 @@ Or run from the workspace:
 .\raid_teams\Build.ps1
 ```
 
-The build produces `dist/CoolGuildTools-0.9.67.zip` containing only the manifest,
-runtime Lua files and the project's MIT license. Tests and tools are excluded. There are no bundled
+The build produces `dist/CoolGuildTools-0.9.143.zip` containing only the manifest,
+runtime Lua files, the Soulstone texture and the project's MIT license. Tests and tools are excluded. There are no bundled
 libraries or external services. Targets Forever Interface 16001 / Lua 5.1.4.
 
 ## Validation
@@ -1159,6 +1526,7 @@ From the workspace root:
 Get-ChildItem raid_teams/ForeverRaidTeams/*.lua | ForEach-Object { luac5.1 -p $_.FullName }
 lua5.1 raid_teams/tests/network.lua
 lua5.1 raid_teams/tests/assistants.lua
+lua5.1 raid_teams/tests/ui.lua .reference commands
 lua5.1 raid_teams/tests/ui.lua .reference statistics
 lua5.1 raid_teams/tests/ui.lua .reference onboarding
 lua5.1 raid_teams/tests/ui.lua .reference attendance

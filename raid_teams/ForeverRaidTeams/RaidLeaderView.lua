@@ -30,6 +30,27 @@ local function smallButton(parent, title, width, callback)
     b:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
     b:SetScript("OnClick", function() click(); callback() end); return b
 end
+function U:ShowEntryPrompt(zone)
+    local f = self.entryPrompt
+    if not f then
+        f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        self.entryPrompt = f
+        f:SetSize(348, 120); f:SetPoint("CENTER", UIParent, "CENTER", 0, 130)
+        f:SetFrameStrata("DIALOG"); f:EnableMouse(true)
+        backdrop(f, 0.035, 0.055, 0.08)
+        local title = text(f, "Track raid consumables?", "GameFontNormalLarge")
+        title:SetPoint("TOP", 0, -14)
+        f.detail = text(f, "", "GameFontHighlight")
+        f.detail:SetPoint("TOP", 0, -43); f.detail:SetWidth(324); f.detail:SetJustifyH("CENTER")
+        f.start = smallButton(f, "Start tracking", 148, function() U:AnswerEntry(true) end)
+        f.start:SetPoint("BOTTOMLEFT", 20, 16)
+        f.start:SetBackdropColor(0.03, 0.28, 0.48, 1)
+        f.skip = smallButton(f, "Not now", 148, function() U:AnswerEntry(false) end)
+        f.skip:SetPoint("BOTTOMRIGHT", -20, 16)
+    end
+    f.detail:SetText(zone)
+    f:Show()
+end
 local STATUS_ICONS = {
     good = "|TInterface\\RaidFrame\\ReadyCheck-Ready:16:16:0:0|t",
     bad = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:16:16:0:0|t",
@@ -98,10 +119,10 @@ function R:ShowBuffOverview(members)
     local I, t = STATUS_ICONS, B.Summary(self.results, members.expected)
     local stats = ("%s %d ready   %s %d attention   %s %d unknown"):format(I.good, t.ready, I.bad, t.attention, I.unknown, t.unknown)
     local details = {
-        ("Missing / low     Flask %d    Food %d    Elixir %d    Firewater %d    Weapon %d"):format(
-            t.flask, t.food, t.elixir, t.firewater, t.weapon),
+        ("Missing / low     Flask %d    Food %d    Elixir %d    Firewater %d"):format(
+            t.flask, t.food, t.elixir, t.firewater) .. (t.weapon and ("    Weapon " .. t.weapon) or ""),
         I.warning .. " " .. t.expiring .. " buffs under 5 minutes. Hover a player for details.",
-        "A dash means this check does not apply. Unknowns include unreadable effects and absent weapon reports.",
+        "A dash means this check does not apply. Unknown means the effect could not be verified.",
     }
     local title = self.checkRun and (self.checkRun.public and "Checking for group report..." or "Checking privately...") or "Consumables overview"
     self:ShowOverview(title, {{"GROUP", stats}}, details, members)
@@ -156,11 +177,27 @@ local function spell(id)
     end
     return name or column.name
 end
+local function usageLog() return U.review or U end
+local function liveReports()
+    return U.active and not U.review and not U.selected
+end
+local function reporting(r)
+    return r.member and r.member.online and r.reportAt and GetTime() - r.reportAt <= 75
+end
 local function usageTip(row)
-    local r, log = row.usage, U.selected or U
-    local data = U.selected and log.rows[r.guid] or r
+    local r, log = row.usage, usageLog().selected or usageLog()
+    local data = usageLog().selected and log.rows[r.guid] or r
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT"); GameTooltip:AddLine(r.display)
-    GameTooltip:AddLine(data.peer and "CGT report received" or "Local observations", 0.4, 0.8, 1)
+    local specs = addon.Model.specs[r.classID]
+    GameTooltip:AddLine(specs and specs[r.spec] or "Spec unknown", 1, 0.82, 0.35)
+    local status = data.peer and "CGT report received" or "Local observations"
+    if liveReports() then
+        if r.guid == U.me then status = "Recording your own uses"
+        elseif not r.member or not r.member.online then status = "Offline or no longer in group"
+        elseif r.reportAt then status = "Last self-report " .. math.floor(GetTime() - r.reportAt) .. "s ago"
+        else status = "Waiting for self-report / local observations only" end
+    end
+    GameTooltip:AddLine(status, 0.4, 0.8, 1)
     local ids = {}
     for id in pairs(data.counts) do ids[#ids + 1] = id end
     table.sort(ids, function(a, b)
@@ -175,7 +212,7 @@ local function usageTip(row)
     GameTooltip:Show()
 end
 local function usageKind()
-    return U.started and U.kind or R.groupKind or "raid"
+    return usageLog().started and usageLog().kind or R.groupKind or "raid"
 end
 local function startLabel()
     return R.groupKind == "party" and "Start log" or "Start raid"
@@ -198,8 +235,8 @@ local function showItem(tip, columnID, count, owner, retry)
     GameTooltip:SetOwner(tip, owner and "ANCHOR_CURSOR" or "ANCHOR_TOP")
     local item = column.item
     local ok = false
-    local data = owner and (U.selected and U.selected.rows[owner.guid] or owner)
-    local counts = data and data.counts or (U.selected or U).items or {}
+    local data = owner and (usageLog().selected and usageLog().selected.rows[owner.guid] or owner)
+    local counts = data and data.counts or (usageLog().selected or usageLog()).items or {}
     -- Show the actual item for a single observed variant. For a mix, use
     -- the most frequent item for the native tooltip and list all counts.
     local variantName = column.name
@@ -229,9 +266,12 @@ local function showItem(tip, columnID, count, owner, retry)
         GameTooltip:AddLine(column.name, 0.6, 0.85, 1, true)
         for _, variant in ipairs(column.variants) do
             local n = counts[variant[1]]
-            if n or not count then
+            if n or (not count and #column.variants <= 10) then
                 GameTooltip:AddLine((n and (n .. " x ") or "") .. variant[3], 0.6, 0.9, 0.7)
             end
+        end
+        if not count and columnID == B.usageCategory[23063] then
+            GameTooltip:AddLine("Dynamite, bombs, grenades and Crystal Charge. Sappers are counted separately.", 0.6, 0.9, 0.7, true)
         end
     end
     if columnID == B.foodColumn then
@@ -264,7 +304,7 @@ end
 local function hoverRow(row)
     if not row.usage then leaveRow(row); return end
     local f, player = R.frame, row.usage
-    local detail = U.selected and U.selected.rows[player.guid] or player
+    local detail = usageLog().selected and usageLog().selected.rows[player.guid] or player
     local left = f.body:GetLeft()
     local j = left and math.floor((GetCursorPosition() / f:GetEffectiveScale() - left - f.gridLeft) / f.gridStep) + 1
     local id = j and f.itemTips[j] and f.itemTips[j].id
@@ -277,11 +317,31 @@ local function hoverRow(row)
         usageTip(row)
     end
 end
+local usageHeaderHeight = 45
+local function headerCount(parent)
+    local count = text(parent, "")
+    count:SetPoint("BOTTOM", 0, 3)
+    count:SetJustifyH("CENTER")
+    -- Thicken the digits without increasing their width in narrow columns.
+    count:SetShadowOffset(0.75, 0)
+    return count
+end
+local function setHeaderCount(label, value, color)
+    if label.totalColor ~= color then
+        local r = tonumber(color:sub(1, 2), 16) / 255
+        local g = tonumber(color:sub(3, 4), 16) / 255
+        local b = tonumber(color:sub(5, 6), 16) / 255
+        label:SetTextColor(r, g, b)
+        label:SetShadowColor(r, g, b, 1)
+        label.totalColor = color
+    end
+    label:SetText(value or 0)
+end
 local function itemHeader(f, j)
     local tip = CreateFrame("Frame", nil, f.body); tip:EnableMouse(true)
     tip.icon = tip:CreateTexture(nil, "ARTWORK"); tip.icon:SetSize(23, 23); tip.icon:SetPoint("TOP", 0, -4)
     tip.icon:SetTexCoord(0.06, 0.94, 0.06, 0.94)
-    tip.total = text(tip, ""); tip.total:SetPoint("BOTTOM", 0, 3)
+    tip.total = headerCount(tip)
     tip.line = f.body:CreateTexture(nil, "BACKGROUND"); tip.line:SetColorTexture(0.28, 0.40, 0.52, 0.20)
     tip.line:SetPoint("TOPLEFT", tip, "TOPLEFT"); tip.line:SetWidth(1)
     tip:SetScript("OnEnter", function() showItem(tip, tip.id, tip.count) end)
@@ -292,7 +352,7 @@ local function itemHeader(f, j)
 end
 local function usageList()
     local list, totals = {}, {}
-    for id, count in pairs((U.selected or U).items or {}) do
+    for id, count in pairs((usageLog().selected or usageLog()).items or {}) do
         local index = B.usageCategory[id]
         totals[index] = (totals[index] or 0) + count
     end
@@ -300,6 +360,27 @@ local function usageList()
         if totals[i] or (not U.usedOnly and not column.extra) then list[#list + 1] = i end
     end
     return list, totals
+end
+-- The client's Latin fonts can render Greek sigma as an empty rectangle.
+local function sumHeader(parent)
+    local header = CreateFrame("Frame", nil, parent)
+    header:SetSize(36, usageHeaderHeight)
+    header.band = header:CreateTexture(nil, "BACKGROUND")
+    header.band:SetPoint("BOTTOMLEFT")
+    header.band:SetHeight(16)
+    header.band:SetColorTexture(0.25, 0.64, 0.92, 0.16)
+    local function stroke(x, y, w, h)
+        local t = header:CreateTexture(nil, "ARTWORK")
+        t:SetPoint("TOPLEFT", x, -y - 4); t:SetSize(w, h)
+        t:SetColorTexture(1, 0.82, 0.24, 1)
+    end
+    stroke(12, 2, 12, 2); stroke(12, 16, 12, 2)
+    stroke(22, 4, 2, 2); stroke(22, 14, 2, 2)
+    for i = 0, 5 do
+        stroke(12 + i, 4 + i, 3, 1)
+        stroke(12 + i, 15 - i, 3, 1)
+    end
+    return header
 end
 local function usageLayout(f, width, bodyWidth)
     f.pullMenu:SetWidth(width - 248)
@@ -309,34 +390,44 @@ local function usageLayout(f, width, bodyWidth)
     local iconSize = math.min(25, cell - 3)
     for j = 1, f.gridSize do
         local tip = f.itemTips[j] or itemHeader(f, j)
-        tip:ClearAllPoints(); tip:SetPoint("TOPLEFT", left + (j - 1) * cell, 0); tip:SetSize(cell, 45)
+        tip:ClearAllPoints(); tip:SetPoint("TOPLEFT", left + (j - 1) * cell, 0); tip:SetSize(cell, usageHeaderHeight)
         tip.icon:SetSize(iconSize, iconSize)
         tip.line:SetHeight(f:GetHeight() - 230)
     end
     f.columns[1]:SetText(usageKind() == "party" and "PLAYER" or "RAIDER"); f.columns[1]:SetWidth(left - 44)
-    f.totalTitle:ClearAllPoints(); f.totalTitle:SetPoint("TOPLEFT", f.body, "TOPLEFT", left - 40, -10)
+    f.totalTitle:ClearAllPoints(); f.totalTitle:SetPoint("TOPLEFT", f.body, "TOPLEFT", left - 37, 0)
+    f.totalTitle.band:SetWidth(37 + cell * f.gridSize)
 end
 local function usageSummary(f)
-    local log, results, peers = U.selected or U, {}, 0
+    local log, results, peers, online = usageLog().selected or usageLog(), {}, 0, 0
     local list, totals = usageList()
     if f.gridSize ~= #list then R:Layout(#list) end
-    for _, row in ipairs(U.rows) do
-        if not U.selected or log.rows[row.guid] then
+    for _, row in ipairs(usageLog().rows) do
+        if not usageLog().selected or log.rows[row.guid] then
             results[#results + 1] = row
-            if (U.selected and log.rows[row.guid] or row).peer then peers = peers + 1 end
+            if liveReports() then
+                if row.member and row.member.online and row.guid ~= U.me then
+                    online = online + 1
+                    if reporting(row) then peers = peers + 1 end
+                end
+            elseif (usageLog().selected and log.rows[row.guid] or row).peer then peers = peers + 1 end
         end
     end
     local duration = log.started and math.floor((log.ended or GetTime()) - log.started) or 0
-    local state = U.selected and (log.result or "LIVE") or U.active and "|cff58e5a0LIVE|r" or U.ended and "|cff8bcaffENDED|r" or "IDLE"
-    f.session.caption:SetText(U.active and (U.kind == "party" and "End log" or "End raid") or startLabel())
-    f.session:SetEnabled(U.active or R:CanAct())
-    if U.active then backdrop(f.session, 0.35, 0.09, 0.10) else backdrop(f.session, 0.04, 0.26, 0.20) end
+    local state = usageLog().selected and (log.result or "LIVE") or U.review and "HISTORY"
+        or U.active and "|cff58e5a0LIVE|r" or U.ended and "|cff8bcaffENDED|r" or "IDLE"
+    f.history:SetDefaultText(U.review and U.review.label or "Session history")
+    f.session.caption:SetText(U.review and (U.active and "Back to live" or "Back to latest")
+        or U.active and (U.kind == "party" and "End log" or "End raid") or startLabel())
+    f.session:SetEnabled(U.review ~= nil or U.active or R:CanAct())
+    if U.active and not U.review then backdrop(f.session, 0.35, 0.09, 0.10) else backdrop(f.session, 0.04, 0.26, 0.20) end
     f.mode.caption:SetText(U.usedOnly and "Show all" or "Used only")
     f.mode:SetEnabled(U.usedOnly or next(totals) ~= nil)
-    f.pullMenu:SetDefaultText(pullTitle(U.selected))
-    f.summary:SetText(U.error or log.started and ("%s  %d:%02d   |cff73cfef%d uses|r   %d CGT"):format(state, math.floor(duration/60), duration%60, log.total, peers)
+    f.pullMenu:SetDefaultText(pullTitle(usageLog().selected))
+    local reports = liveReports() and (peers .. "/" .. online .. " reporting") or (peers .. " CGT")
+    f.summary:SetText(not U.review and U.error or log.started and ("%s  %d:%02d   |cff73cfef%d uses|r   %s"):format(state, math.floor(duration/60), duration%60, log.total, reports)
         or (select(2, R:CanAct()) or "Choose " .. startLabel() .. " to record."))
-    f.totalTitle:SetText("SUM\n|cff9cdcff" .. (log.total or 0) .. "|r")
+    setHeaderCount(f.totalCount, log.total, "ffd34d")
     for j, tip in ipairs(f.itemTips) do
         local id = list[j]
         if hovered == tip and tip.id ~= id then hideUsageTip() end
@@ -344,27 +435,38 @@ local function usageSummary(f)
         if id then
             local column = columns[id]
             if tip.id ~= id then
-                local icon = column.item and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(column.item)
+                local icon = id == B.foodColumn and "Interface\\Icons\\INV_Misc_Food_01"
+                    or column.item and C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(column.item)
                 icon = icon or (C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(column.spell))
                 tip.icon:SetTexture(icon or "Interface\\Icons\\INV_Misc_QuestionMark")
                 if column.item and C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(column.item) end
             end
             tip.count = totals[id]
             tip.icon:SetAlpha(tip.count and 1 or 0.72)
-            tip.total:SetText(tip.count and ("|cff" .. column.color .. tip.count .. "|r") or "|cff5464740|r")
+            setHeaderCount(tip.total, tip.count, tip.count and column.color or "546474")
         end
         tip.id = id
     end
     return results
 end
 local function usageRow(row, r, f)
-    local detail = U.selected and U.selected.rows[r.guid] or r
+    local detail = usageLog().selected and usageLog().selected.rows[r.guid] or r
     local counts = detail.totals or {}
     local sum = 0
     for _, count in pairs(counts) do sum = sum + count end
     local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[r.class]
     local tint = color and color.colorStr or "ffdce5ee"
-    row.name:SetText((detail.peer and "|cff55ccff+|r " or "") .. "|c" .. (r.member and tint or "ff778390") .. r.display .. "|r")
+    local marker = detail.peer and "|cff55ccff+|r " or ""
+    if liveReports() and r.member and r.member.online and r.guid ~= U.me then
+        marker = reporting(r) and "|cff55ccff+|r " or "|cffffbc4b?|r "
+    end
+    local icon = addon.Model.SpecIcon(r.classID, r.spec)
+    local coords = not icon and CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[r.class]
+    row.icon:SetTexture(icon or (coords and "Interface\\Glues\\CharacterCreate\\UI-CharacterCreate-Classes") or "Interface\\Icons\\INV_Misc_QuestionMark")
+    if coords then row.icon:SetTexCoord(unpack(coords)) else row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+    row.icon:Show()
+    row.marker:SetText(marker)
+    row.name:SetText("|c" .. ((U.review or r.member) and tint or "ff778390") .. r.display .. "|r")
     row.first:SetText(sum > 0 and ("|cffffffff" .. sum .. "|r") or "|cff5464740|r")
     for j = 1, f.gridSize do
         local id = f.itemTips[j].id
@@ -387,8 +489,6 @@ function R:Layout(columnCount)
         self.restoring = nil
     end
     local width, height, loot = f:GetWidth(), f:GetHeight(), self.view == "loot"
-    local cd = self.view == "cooldowns"
-    f.cdSearch:SetShown(cd); f.cdSearch:SetWidth(width - 152); f.cdSync:SetShown(cd)
     for i, key in ipairs({"checks", "cooldowns", "usage", "loot"}) do
         local tab = f.tabs[key]
         local w = (width - 50) / 4
@@ -400,9 +500,9 @@ function R:Layout(columnCount)
     local tileWidth = (width - 46) / 2
     for i, button in ipairs(self.buttons) do
         button:ClearAllPoints(); button:SetPoint("TOPLEFT", 16 + (i - 1) % 2 * (tileWidth + 14), -112 - math.floor((i - 1) / 2) * 54)
-        button:SetSize(tileWidth, 46); button.caption:SetWidth(tileWidth - 57); button.detail:SetWidth(tileWidth - 57); button:SetShown(not loot and not usage and not cd)
+        button:SetSize(tileWidth, 46); button.caption:SetWidth(tileWidth - 57); button.detail:SetWidth(tileWidth - 57); button:SetShown(not loot and not usage)
     end
-    local inline = not loot and not usage and not cd and self.overviewActive
+    local inline = not loot and not usage and self.overviewActive
     local overviewHeight = 0
     if self.overview then
         local overview = self.overview
@@ -420,12 +520,12 @@ function R:Layout(columnCount)
             overview.preview:ClearAllPoints(); overview.preview:SetPoint("BOTTOMLEFT", 10, 7); overview.preview:SetWidth(width - 52); overview.preview:SetShown(not compact)
         end
     end
-    f.status:ClearAllPoints(); f.status:SetPoint("TOPLEFT", 18, -224); f.status:SetSize(width - 36, 28); f.status:SetShown(not loot and not usage and not cd and not inline)
+    f.status:ClearAllPoints(); f.status:SetPoint("TOPLEFT", 18, -224); f.status:SetSize(width - 36, 28); f.status:SetShown(not loot and not usage and not inline)
     f.search:SetShown(loot); f.clear:SetShown(loot); f.lootHint:SetShown(loot)
     f.search:SetWidth(width - 172)
-    f.summary:ClearAllPoints(); f.summary:SetPoint("TOPLEFT", 18, (loot or usage or cd) and -157 or -262); f.summary:SetWidth(width - 36)
+    f.summary:ClearAllPoints(); f.summary:SetPoint("TOPLEFT", 18, (loot or usage) and -157 or -262); f.summary:SetWidth(width - (usage and 234 or 36))
     f.summary:SetShown(not inline)
-    local top = (loot or usage or cd) and 186 or (inline and (222 + overviewHeight + 10) or 294)
+    local top = (loot or usage) and 186 or (inline and (222 + overviewHeight + 10) or 294)
     local bodyWidth = width - 48
     f.body:ClearAllPoints(); f.body:SetPoint("TOPLEFT", 16, -top); f.body:SetPoint("BOTTOMRIGHT", -32, 42)
     local compactEmpty = height - top - 42 < 150
@@ -436,14 +536,14 @@ function R:Layout(columnCount)
     local rowHeight, head = usage and 22 or 26, usage and 46 or 28
     self.visible = math.max(1, math.min(#self.rows, math.floor((height - top - 42 - head) / rowHeight)))
     local second, third = math.floor(bodyWidth * (loot and 0.50 or 0.47)), math.floor(bodyWidth * 0.75)
-    local buffs = not loot and not cd
+    local buffs = not loot
     local cellWidth = math.floor(bodyWidth * 0.14)
-    if buffs then second = bodyWidth - cellWidth * #B.fields end
-    if cd then second = math.floor(bodyWidth * 0.39) end
-    local titles = cd and {"PLAYER", "ABILITY", "COOLDOWN"} or loot and {"ITEM", "RECIPIENT", "CET / SOURCE"} or {"PLAYER"}
+    local fields = B.CheckFields(self.results)
+    if buffs then second = bodyWidth - cellWidth * #fields end
+    local titles = loot and {"ITEM", "RECIPIENT", "CET / SOURCE"} or {"PLAYER"}
     for i, header in ipairs(f.columns) do
         header:ClearAllPoints()
-        header:SetShown(i == 1 or (not usage and (buffs or i <= 3)))
+        header:SetShown(i == 1 or (not usage and (i <= 3 or (buffs and i <= #fields + 1))))
         if buffs and i > 1 then
             header:SetText(i == 5 and cellWidth < 65 and "AP" or labels[i - 1])
             header:SetPoint("TOPLEFT", f.body, "TOPLEFT", second + (i - 2) * cellWidth, -10)
@@ -459,12 +559,16 @@ function R:Layout(columnCount)
     end
     for i, row in ipairs(self.rows) do
         row:ClearAllPoints(); row:SetPoint("TOPLEFT", f.body, "TOPLEFT", 3, -head - (i - 1) * rowHeight); row:SetSize(bodyWidth - 6, rowHeight - 1)
-        row.name:ClearAllPoints(); row.name:SetPoint("LEFT", (loot or cd) and 32 or 8, 0); row.name:SetWidth(second - ((usage or loot or cd) and 42 or 18))
+        local iconSize = usage and 17 or 20
+        row.icon:SetSize(iconSize, iconSize)
+        row.marker:SetShown(usage)
+        row.icon:ClearAllPoints(); row.icon:SetPoint("LEFT", usage and 15 or 5, 0)
+        row.name:ClearAllPoints(); row.name:SetPoint("LEFT", usage and 36 or loot and 32 or 8, 0); row.name:SetWidth(second - (usage and 78 or loot and 42 or 18))
         row.first:ClearAllPoints(); row.first:SetPoint("LEFT", second - (usage and 40 or 3), 0)
         row.first:SetWidth(usage and 36 or third - second - 10); row.first:SetJustifyH(usage and "CENTER" or "LEFT")
         row.second:ClearAllPoints(); row.second:SetPoint("LEFT", third - 3, 0); row.second:SetWidth(bodyWidth - third - 10)
-        row.first:SetShown(usage or loot or cd); row.second:SetShown(loot or cd)
-        local limit = usage and f.gridSize or #B.fields
+        row.first:SetShown(usage or loot); row.second:SetShown(loot)
+        local limit = usage and f.gridSize or #fields
         if usage and i <= self.visible then
             for j = #row.cells + 1, limit do
                 local cell = text(row, ""); cell:SetJustifyH("CENTER"); row.cells[j] = cell
@@ -482,11 +586,11 @@ function R:Layout(columnCount)
     f.scaleText:SetText(math.floor(f:GetScale() * 100 + 0.5) .. "%")
 end
 function R:SetView(view)
+    if view == "cooldowns" then return addon.RaidCooldownBar:Open() end
+    if view ~= "usage" then U.review = nil end
     local resize = (view == "usage") ~= (self.view == "usage")
     if resize then self:SaveLayout() end
     if hovered then hideUsageTip() end
-    if self.cdTimer then self.cdTimer:Cancel(); self.cdTimer = nil end
-    if view ~= "cooldowns" then self.frame.cdSearch:ClearFocus() end
     self.view, self.offset, self.matches = view, 0, nil
     if resize then self:RestoreLayout() end
     self.frame.confirm:Hide(); self:Layout(); self:RefreshRows()
@@ -512,7 +616,7 @@ local function buffTooltip(row, r)
     GameTooltip:AddLine(r.display or r.name)
     if r.reported then GameTooltip:AddLine("CGT consumable report received", 0.45, 0.85, 0.7) end
     if r.reason then GameTooltip:AddLine(r.reason, 0.7, 0.76, 0.82) end
-    for i, key in ipairs(B.fields) do
+    for i, key in ipairs(B.CheckFields(R.results)) do
         local state, left = r[key], r[key .. "Left"]
         local info = r[key .. "Info"] or (state == "skip" and "Not required" or state == "missing" and "Missing" or "Unknown")
         if key == "weapon" and not r.weaponInfo then info = "No coating report (CGT 0.9.44+ required)" end
@@ -520,72 +624,15 @@ local function buffTooltip(row, r)
         if left and B.State(r, key) ~= "warning" and key ~= "flask" and key ~= "elixir" then info = info .. " / " .. timeLeft(left) end
         GameTooltip:AddLine(buffLabel(r, key) .. "  " .. labels[i] .. "  |cffe0ebf5" .. info .. "|r", 0.6, 0.8, 1, true)
     end
-    GameTooltip:AddLine(r.expected and ("Elixir for " .. r.profile .. " / " .. r.expected) or "Class or role unclear. Elixir requirement unverified.", 0.8, 0.8, 0.8, true)
+    GameTooltip:AddLine("Any raid-tier elixir qualifies, including mixed buffs.", 0.8, 0.8, 0.8, true)
     if r.firewater ~= "skip" then GameTooltip:AddLine("Attack power / Winterfall or Distilled Firewater, or Juju Might", 0.8, 0.8, 0.8, true) end
-    GameTooltip:Show()
-end
-local D = addon.RaidCooldowns
-local function cooldownSummary(f)
-    local rows, count, online, locked = D:Rows(f.cdSearch:GetText():lower():match("^%s*(.-)%s*$"))
-    local sync = not locked and R.IsLeader("player") and online > 0
-    f.cdSync:SetEnabled(sync and (not D.request or GetTime() - D.request >= 5))
-    f.cdSync.caption:SetText(locked and "Paused" or sync and (f.cdSync:IsEnabled() and "Sync now" or "Requested") or "Auto sync")
-    f.summary:SetText(("%d/%d recent reports    |cffedbe67~ Estimated|r    %s"):format(count, online,
-        locked and "|cffffb85cChat paused|r" or "|cff65d99bReady = confirmed|r"))
-    if not R.cdTimer then
-        R.cdTimer = C_Timer.NewTimer(1, function()
-            R.cdTimer = nil
-            if R.view == "cooldowns" then R:RefreshRows() end
-        end)
-    end
-    return rows
-end
-local function cooldownRow(row, r)
-    local a, m = r.ability, r.member
-    local color = RAID_CLASS_COLORS and RAID_CLASS_COLORS[m.class]
-    row.name:SetText(m.display)
-    if color then row.name:SetTextColor(color.r, color.g, color.b) end
-    row.first:SetText(a and a.label or "—")
-    row.second:SetText(r.label)
-    if a then
-        if not a.icon then
-            local ok, icon = pcall(C_Spell and C_Spell.GetSpellTexture or GetSpellTexture, a.key)
-            if ok and (not issecretvalue or not issecretvalue(icon)) then a.icon = icon end
-        end
-        row.icon:SetTexture(a.icon or "Interface\\Icons\\INV_Misc_PocketWatch_01")
-    end
-    if r.fraction then
-        row.progress:SetWidth(math.max(1, row.second:GetWidth() * r.fraction))
-        if r.estimate then
-            row.progress:SetColorTexture(0.94, 0.63, 0.23, 0.22)
-            row.second:SetTextColor(1, 0.78, 0.4)
-        else
-            row.progress:SetColorTexture(0.16, 0.63, 1, 0.25)
-            row.second:SetTextColor(0.59, 0.84, 1)
-        end
-    elseif r.label == "Ready" then row.second:SetTextColor(0.39, 0.91, 0.62) end
-end
-local function cooldownTip(row)
-    local r = row.cooldown
-    local m, a, t = r.member, r.ability, r.timer
-    GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-    GameTooltip:AddLine(m.name .. (a and " / " .. a.label or ""))
-    GameTooltip:AddLine(m.reported and ("Last report %ds ago"):format(GetTime() - m.reported) or "No CGT report received.", 0.6, 0.8, 1)
-    if t and t.full then GameTooltip:AddLine(("Timer length %dm %02ds"):format(math.floor(t.full / 60), t.full % 60), 1, 1, 1) end
-    if r.estimate or r.label == "Last ready" or r.label == "Unknown" then
-        GameTooltip:AddLine("Waiting for confirmation. A new cast or reset may have been missed.", 1, 0.78, 0.4, true)
-    end
-    if a and a.key == 20707 then GameTooltip:AddLine("Tracks the Soulstone item cooldown. Ready requires a stone in bags.", 1, 1, 1, true) end
     GameTooltip:Show()
 end
 function R:RefreshRows()
     if not self.frame or not self.frame:IsShown() then return end
     local f, loot, results = self.frame, self.view == "loot", self.results or {}
     local usage = self.view == "usage"
-    local cd = self.view == "cooldowns"
-    if cd then
-        results = cooldownSummary(f)
-    elseif usage then
+    if usage then
         results = usageSummary(f)
     elseif loot then
         results = {}
@@ -607,23 +654,21 @@ function R:RefreshRows()
     self.setting = true; f.scroll:SetMinMaxValues(0, math.max(0, #results - self.visible)); f.scroll:SetValue(self.offset); self.setting = nil
     f.scroll:SetShown(#results > self.visible)
     f.empty:SetShown(#results == 0)
-    f.empty.title:SetText(cd and (#D.members == 0 and "Join a party or raid" or "No matches") or usage and "Track this " .. (R.groupKind or "raid") or loot and "No matching loot yet" or "Ready when you are")
-    f.empty.detail:SetText(cd and "CGT shares known cooldowns automatically.\nSearch by player or ability." or usage and startLabel() .. " to log new buffs and successful casts.\nRecording continues with this panel closed." or loot and "Rare+ group drops and confirmed recipients appear here.\nRecording continues while this panel is closed." or "Consumables posts names in group chat.\nUse Private check to see results here only.")
+    f.empty.title:SetText(usage and "Track this " .. (R.groupKind or "raid") or loot and "No matching loot yet" or "Ready when you are")
+    f.empty.detail:SetText(usage and startLabel() .. " to log new buffs and successful casts.\nRecording continues with this panel closed." or loot and "Rare+ group drops and confirmed recipients appear here.\nRecording continues while this panel is closed." or "Consumables posts names in group chat.\nUse Private check to see results here only.")
     for i, row in ipairs(self.rows) do
         local r = i <= self.visible and results[i + self.offset] or nil
-        row.record = loot and r or nil; row:SetShown(r ~= nil); row.icon:SetShown((loot and r ~= nil) or (cd and r and r.ability ~= nil) or false)
+        row.record = loot and r or nil; row:SetShown(r ~= nil); row.icon:SetShown(loot and r ~= nil)
         row.usage = usage and r or nil
-        row.cooldown = cd and r or nil
-        row.progress:SetShown(cd and r and r.fraction ~= nil or false)
         row.name:SetTextColor(1, 1, 1)
-        row.buff = not loot and not usage and not cd and r or nil
+        row.buff = not loot and not usage and r or nil
         if row.buff then
-            for j, key in ipairs(B.fields) do row.cells[j]:SetText(buffLabel(r, key)) end
+            for j, key in ipairs(B.CheckFields(results)) do row.cells[j]:SetText(buffLabel(r, key)) end
         end
         row.first:SetTextColor(0.73, 0.8, 0.86); row.second:SetTextColor(0.6, 0.69, 0.77)
-        if row.cooldown then cooldownRow(row, r)
-        elseif row.usage then usageRow(row, r, f)
+        if row.usage then usageRow(row, r, f)
         elseif r and loot then
+            row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
             local id = L.Item(r[2])
             local getIcon = C_Item and C_Item.GetItemIconByID or GetItemIcon
             local ok, icon = false, nil; if getIcon then ok, icon = pcall(getIcon, id) end
@@ -661,9 +706,20 @@ function R:Open()
             local b = smallButton(f, choice[2], 98, function() self:SetView(key) end); b:SetHeight(26)
             b.line = b:CreateTexture(nil, "ARTWORK"); b.line:SetColorTexture(0.2, 0.7, 1, 1); b.line:SetPoint("BOTTOMLEFT", 0, 0); b.line:SetPoint("BOTTOMRIGHT", 0, 0); b.line:SetHeight(2); f.tabs[key] = b
         end
-        f.session = smallButton(f, "Start raid", 110, function() if U.active then U:Stop() else U:Start() end end)
+        f.session = smallButton(f, "Start raid", 110, function()
+            if U.review then U:Review(nil) elseif U.active then U:Stop() else U:Start() end
+        end)
         f.session:SetPoint("TOPLEFT", 16, -116)
-        tooltip(f.session, "Group consumables", "Start replaces the last log. End keeps the results until reload. A blue + indicates a CGT reply. Blank cells mean no use observed.")
+        tooltip(f.session, "Group consumables", "Start archives the previous log. While reviewing history, return to the current log here.")
+        f.history = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
+        f.history:SetSize(190, 25); f.history:SetPoint("TOPRIGHT", -18, -150)
+        f.history:SetupMenu(function(_, root)
+            local label = U.active and "Live session" or "Latest session"
+            root:CreateButton(U.label and (label .. " / " .. U.label) or label, function() U:Review(nil) end)
+            for _, entry in ipairs(U:History()) do
+                root:CreateButton(("%s  /  %d uses"):format(entry.label, entry.total), function() U:Review(entry) end)
+            end
+        end)
         f.mode = smallButton(f, "Used only", 88, function() U.usedOnly = not U.usedOnly; self:RefreshRows() end)
         f.mode:SetPoint("TOPRIGHT", -18, -116)
         tooltip(f.mode, "Show or hide unused items", "Hover an icon for its effects or a name for the player breakdown.")
@@ -671,12 +727,12 @@ function R:Open()
         f.pullMenu:SetHeight(26); f.pullMenu:SetPoint("LEFT", f.session, "RIGHT", 7, 0)
         f.pullMenu:SetupMenu(function(_, root)
             local function selectPull(p)
-                U.selected, self.offset = p, 0
+                usageLog().selected, self.offset = p, 0
                 self:RefreshRows()
             end
             root:CreateButton(pullTitle(nil), function() selectPull(nil) end)
-            for i = #U.pulls, 1, -1 do
-                local p = U.pulls[i]
+            for i = #usageLog().pulls, 1, -1 do
+                local p = usageLog().pulls[i]
                 root:CreateButton(pullTitle(p), function() selectPull(p) end)
             end
         end)
@@ -715,22 +771,13 @@ function R:Open()
             b:SetScript("OnMouseUp", function() b.pressed = false; paint() end)
             paint(); self.buttons[#self.buttons + 1] = b; return b
         end
-        self.ready = tile("Ready check", "Also post consumables", "Spell_Holy_BlessingOfStrength", function() self:Ready() end, "Start Blizzard's ready check. Also post consumables to group chat.")
+        self.ready = tile("Ready check", "Also post consumables", "Spell_Holy_BlessingOfStrength", function() self:Ready() end, "Start Blizzard's ready check. Use /cgt ready off or /cgt ready on to toggle automatic consumables.")
         self.pull = tile("Pull 10", "Shared 10-second countdown", "INV_Misc_PocketWatch_01", function() self:Pull() end, "Start a shared 10-second pull countdown. The button stays gold and pressed while active; click it again to cancel.")
         local help = "Flask, food 45+, elixir, Firewater and weapon coatings. Visible buffs work without CGT. Updated players can report their own buffs. Local results appear immediately. Replies update the table live."
-        self.buffs = tile("Consumables", "Post names to group", "INV_Potion_62", function() self:CheckBuffs(true) end, "Post a named report to your current group. " .. help)
+        self.buffs = tile("Consumables", "Post names to group", "INV_Potion_62", function() self:CheckBuffs(true) end, "Post a named report. Raid leaders also whisper players with low-tier food or elixirs. " .. help)
         self.private = tile("Private check", "No chat report", "INV_Misc_Food_15", function() self:CheckBuffs(false) end, "Show consumables here only. " .. help)
         f.status = text(f, "", "GameFontDisableSmall"); f.status:SetWordWrap(true)
         f.summary = text(f, "", "GameFontHighlightSmall")
-        f.cdSearch = CreateFrame("EditBox", nil, f, "SearchBoxTemplate")
-        f.cdSearch:SetHeight(22); f.cdSearch:SetPoint("TOPLEFT", 20, -117); f.cdSearch:SetAutoFocus(false); f.cdSearch:SetMaxLetters(80)
-        f.cdSearch:HookScript("OnTextChanged", function()
-            if self.view == "cooldowns" then self.offset = 0; self:RefreshRows() end
-        end)
-        f.cdSearch:SetScript("OnEscapePressed", function() self:Close() end)
-        f.cdSync = smallButton(f, "Sync now", 100, function() D:Sync(); self:RefreshRows() end)
-        f.cdSync:SetPoint("TOPRIGHT", -18, -116)
-        tooltip(f.cdSync, "Group cooldowns", "Everyone reports automatically. Group leaders and raid assistants can request a fresh report.")
         f.search = CreateFrame("EditBox", nil, f, "SearchBoxTemplate"); f.search:SetHeight(22); f.search:SetPoint("TOPLEFT", 20, -117); f.search:SetAutoFocus(false); f.search:SetMaxLetters(80)
         f.search:HookScript("OnTextChanged", function() if not self.changingSearch then self.offset = 0; self:QueueLootRefresh() end end)
         f.search:SetScript("OnEscapePressed", function() self:Close() end)
@@ -743,14 +790,15 @@ function R:Open()
         f.empty.title = text(f.empty, "", "GameFontHighlight"); f.empty.title:SetPoint("TOP", 0, -36); f.empty.title:SetJustifyH("CENTER")
         f.empty.detail = text(f.empty, "", "GameFontDisableSmall"); f.empty.detail:SetPoint("TOP", 0, -58); f.empty.detail:SetSize(330, 32); f.empty.detail:SetJustifyH("CENTER"); f.empty.detail:SetWordWrap(true)
         f.itemTips = {}
-        f.totalTitle = text(f.body, ""); f.totalTitle:SetJustifyH("CENTER"); f.totalTitle:SetWidth(36)
-        f.usageControls = {f.session, f.mode, f.pullMenu, f.totalTitle}
+        f.totalTitle = sumHeader(f.body)
+        f.totalCount = headerCount(f.totalTitle)
+        f.totalCount:SetWidth(36)
+        f.usageControls = {f.session, f.mode, f.history, f.pullMenu, f.totalTitle, f.totalCount}
         for i = 1, 28 do
             local row = CreateFrame("Button", nil, f.body); self.rows[i] = row
             fill(row, 1, 1, 1, i % 2 == 0 and 0.015 or 0.035); row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
             row.name, row.first, row.second = text(row, ""), text(row, ""), text(row, "")
-            row.progress = row:CreateTexture(nil, "ARTWORK"); row.progress:SetHeight(19)
-            row.progress:SetPoint("LEFT", row.second, "LEFT", 0, 0); row.progress:Hide()
+            row.marker = text(row, ""); row.marker:SetPoint("LEFT", 3, 0)
             row.cells = {}
             for j = 1, #B.fields do
                 local cell = text(row, ""); cell:SetJustifyH("CENTER"); row.cells[j] = cell
@@ -758,7 +806,6 @@ function R:Open()
             row.icon = row:CreateTexture(nil, "ARTWORK"); row.icon:SetSize(20, 20); row.icon:SetPoint("LEFT", 5, 0); row.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
             row:SetScript("OnEnter", function()
                 if row.usage then row:SetScript("OnUpdate", hoverRow); hoverRow(row); return end
-                if row.cooldown then cooldownTip(row); return end
                 if row.buff then buffTooltip(row, row.buff); return end
                 local r = row.record; if not r then return end
                 GameTooltip:SetOwner(row, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink(r[2])

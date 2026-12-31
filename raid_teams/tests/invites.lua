@@ -16,6 +16,7 @@ local function fixture()
     local names = {[1] = "Self", [2] = "Player1", [3] = "Player2", [4] = "Player1"}
     for i = 5, 20 do names[i] = "Player" .. (i - 2) end
     for slot = 1, 20 do M.Edit(c.db, c.me.guid, 100 + slot, names[slot], 8, 4, 1) end
+    assert(M.Edit(c.db, c.me.guid, 141, "BenchGuest", 8, 3, 1))
     local state = {raid = false, size = 1, capacity = 5, guids = {[c.me.guid] = true}, names = {Self = true},
         combat = false, instance = false, canInvite = true, canConvert = true}
     local api = {state = function() return state end,

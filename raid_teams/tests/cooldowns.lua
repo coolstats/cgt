@@ -139,7 +139,8 @@ C_Spell.GetSpellCooldown = oldSpellAPI
 local chat = {}
 DEFAULT_CHAT_FRAME = {AddMessage = function(_, message) chat[#chat + 1] = message end}
 advance(5); A:Request(); advance(1)
-check(#chat == 2 and chat[2]:find("Arcanite:", 1, true) and chat[2]:find("Cured hide:", 1, true),
+check(#chat == 2 and chat[2]:find("Arcanite Bar:", 1, true) and chat[2]:find("Mooncloth:", 1, true)
+    and chat[2]:find("Cured Rugged Hide:", 1, true),
     "manual slash refresh prints the actual own cooldown states for in-game verification")
 event("PLAYER_LOGOUT")
 check(not A.timer and not A.hour and not A.callback and not A.candidate, "logout cancels both timers and releases transient scan state")

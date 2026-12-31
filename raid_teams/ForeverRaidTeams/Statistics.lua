@@ -220,78 +220,37 @@ function S:Layout()
         end
     end
 end
-function S:Tabs()
-    if not self.tab then return end
-    local frame, guild = CommunitiesFrame, C_Club.GetGuildClubId()
-    local valid = guild and frame:GetSelectedClubId() == guild and addon.UI.tab:IsShown()
-    if self.active and (not valid or frame:GetDisplayMode() ~= self.nativeMode) then self:Close() end
-    self.tab:SetShown(not not valid); self.tab:SetChecked(self.active or false)
-    self.tab:ClearAllPoints(); self.tab:SetPoint("TOPLEFT", addon.Professions.tab, "BOTTOMLEFT", 0, -20)
-    if self.active then
-        addon.UI.RaisePanel(self)
-        for _, name in ipairs({"ChatTab", "RosterTab", "GuildInfoTab", "GuildBenefitsTab", "GuildPreferredPlaySettingsTab"}) do if frame[name] then frame[name]:SetChecked(false) end end
-    end
-end
+-- Statistics shares the Armory's tab, guild lifecycle and navigation.
 function S:Close()
-    if not self.panel then return end
-    local mode, club = self.nativeMode, self.nativeClub
-    self.active, self.nativeMode, self.nativeClub = false, nil, nil
+    if not self.active then return end
+    self.active = false
     if self.timer then self.timer:Cancel(); self.timer = nil end
-    if C.listeners then C.listeners[self.listener] = nil end
+    C.listeners[self.listener] = nil
     self.data = nil; self.classID, self.specClassShown = 0, nil
-    for _, card in ipairs(self.cards) do for _, row in ipairs(card.rows) do row.entry = nil; row.label:SetText(""); row.value:SetText(""); row:Hide() end end
-    self.panel:Hide(); self.tab:SetChecked(false); GameTooltip:Hide()
-    local frame = CommunitiesFrame
-    if mode and frame:GetDisplayMode() == mode and frame:GetSelectedClubId() == club then
-        for name, value in pairs({ChatTab = "CHAT", RosterTab = "ROSTER", GuildInfoTab = "GUILD_INFO", GuildBenefitsTab = "GUILD_BENEFITS", GuildPreferredPlaySettingsTab = "GUILD_PREFERRED_PLAY_SETTINGS"}) do
-            if frame[name] then frame[name]:SetChecked(mode == COMMUNITIES_FRAME_DISPLAY_MODES[value]) end
+    for _, card in ipairs(self.cards) do
+        for _, row in ipairs(card.rows) do
+            row.entry = nil; row.label:SetText(""); row.value:SetText(""); row:Hide()
         end
     end
+    self.panel:Hide(); GameTooltip:Hide()
+    addon.Armory:SetStatistics(false)
 end
 function S:Open()
-    local frame, guild = CommunitiesFrame, C_Club.GetGuildClubId()
-    if not guild or frame:GetSelectedClubId() ~= guild then return end
+    if not addon.Armory.active or self.active then return end
     self:CreatePanel()
-    if addon.UI.active then addon.UI:CloseTeams() end
-    if addon.Professions.active then addon.Professions:Close() end
-    C:RefreshGuild()
-    self.active, self.nativeMode, self.nativeClub = true, frame:GetDisplayMode(), guild
-    C.listeners = C.listeners or {}; C.listeners[self.listener] = true
-    addon.UI.RaisePanel(self); self.panel:Show(); self:Tabs(); self:Refresh()
+    self.active = true
+    C.listeners[self.listener] = true
+    addon.Armory:SetStatistics(true)
+    self.panel:Show(); self:Refresh()
 end
 function S:CreatePanel()
-    if self.panel or not CommunitiesFrame or not CommunitiesFrame.MemberList then return end
-    addon.Professions:Install(); if not addon.Professions.tab then return end
-    local frame = CommunitiesFrame
-    local p = box(frame); self.panel = p; p:Hide(); p:SetFrameStrata("HIGH")
-    p:SetPoint("TOPLEFT", frame.CommunitiesList, "TOPRIGHT", 18, -8)
-    p:SetPoint("BOTTOMRIGHT", frame.Inset or frame, "BOTTOMRIGHT", frame.Inset and 1 or -5, frame.Inset and 0 or 26)
-    local opaque = p:CreateTexture(nil, "BACKGROUND"); opaque:SetAllPoints(); opaque:SetColorTexture(0.025, 0.04, 0.06, 1)
-    p:EnableMouse(true); p:EnableMouseWheel(true); p:SetScript("OnMouseWheel", function() end)
+    if self.panel then return end
+    local p = CreateFrame("Frame", nil, addon.Armory.canvas)
+    self.panel = p; p:Hide()
+    p:SetPoint("TOPLEFT", 0, -34); p:SetSize(720, 376)
     self.content = CreateFrame("Frame", nil, p)
     self:MakeCard("Classes", 9); self:MakeCard("Raid roles", 3); self:MakeCard("Main specs", 3); self:MakeCard("Professions (275+)", 12)
+    self.listener = function() self:QueueRefresh() end
     p:SetScript("OnSizeChanged", function() self:Layout() end)
-    p:SetScript("OnHide", function() if self.active then self:Close() end end)
     self:Layout()
 end
-function S:Install()
-    if self.tab or not CommunitiesFrame or not CommunitiesFrame.MemberList then return end
-    addon.Professions:Install(); if not addon.Professions.tab then return end
-    local frame = CommunitiesFrame
-    self.tab = CreateFrame("CheckButton", nil, frame, "CommunitiesFrameTabTemplate"); self.tab:SetSize(frame.RosterTab:GetSize())
-    self.tab.tooltip = "Guild Statistics"; self.tab.iconTexture = "Interface\\Buttons\\WHITE8X8"; self.tab.Icon:SetTexture(self.tab.iconTexture)
-    self.tab.Icon:SetVertexColor(0.025, 0.065, 0.11)
-    for i = 1, 3 do
-        local bar = self.tab:CreateTexture(nil, "OVERLAY"); bar:SetColorTexture(0.2, 0.55 + i * 0.1, 1, 1)
-        bar:SetSize(5, 6 + i * 5); bar:SetPoint("BOTTOMLEFT", self.tab.Icon, "BOTTOMLEFT", 4 + (i - 1) * 8, 5)
-    end
-    self.tab:SetScript("OnClick", function() PlaySound(SOUNDKIT.GUILD_VAULT_OPEN); self:Open() end)
-    self.listener = function() self:QueueRefresh() end
-    hooksecurefunc(addon.UI, "RefreshTabs", function() self:Tabs() end)
-    for _, name in ipairs({"ChatTab", "RosterTab", "GuildInfoTab", "GuildBenefitsTab", "GuildPreferredPlaySettingsTab"}) do frame[name]:HookScript("OnClick", function() self:Close(); self:Tabs() end) end
-    self:Tabs()
-end
-local loader = CreateFrame("Frame")
-loader:RegisterEvent("ADDON_LOADED"); loader:RegisterEvent("PLAYER_LOGIN")
-loader:SetScript("OnEvent", function() S:Install(); if S.tab then loader:UnregisterAllEvents(); loader:SetScript("OnEvent", nil) end end)
-S:Install()

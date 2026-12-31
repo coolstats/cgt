@@ -13,8 +13,12 @@ function Sync.New(core, transport, schedule, now)
 end
 function Sync:Stop()
     self.active = false
+    if self.armoryTick then self.armoryTick:Cancel() end
+    if self.armoryRecovery then self.armoryRecovery:Cancel() end
     if self.sendTimer then self.sendTimer:Cancel() end
     if self.replyTimer then self.replyTimer:Cancel() end
+    if self.benchTimer then self.benchTimer:Cancel() end
+    if self.profileTimer then self.profileTimer:Cancel() end
     if self.roleReplyTimer then self.roleReplyTimer:Cancel() end
     if self.profReplyTimer then self.profReplyTimer:Cancel(); self.profReplyTimer = nil end
     if self.cooldownReplyTimer then self.cooldownReplyTimer:Cancel(); self.cooldownReplyTimer = nil end
@@ -65,6 +69,10 @@ function Sync:Pump()
     -- Permissions can change while a snapshot is waiting in the queue.
     local kind = item.text:sub(1, 1)
     local permitted = ((kind ~= "R" and kind ~= "S" and kind ~= "G" and kind ~= "a" and kind ~= "d" and kind ~= "g" and kind ~= "j" and kind ~= "k") or self.core:CanEdit()) and kind ~= "A"
+    if kind == "d" and not permitted then
+        local f = M.Split(item.text)
+        permitted = f and #f == 7 and M.OwnOffSpec(self.core.me, f[3], f[5], tonumber(f[6]))
+    end
     if kind == "L" then
         local f = M.Split(item.text)
         local r = f and {tonumber(f[4]), f[5], tonumber(f[6])}
@@ -86,6 +94,9 @@ function Sync:Pump()
         table.remove(self.queue, 1)
         if item.key then self.keys[item.key] = nil end
         if permitted and not sent then self.core.status = "Send delayed; next sync will retry" end
+        if item.key=="armory:hello" and addon.Armory then
+            addon.Armory.HelloResult(self,sent)
+        end
         if sent and kind == "R" and #self.queue == 0 then
             self.core.status = "Guild update sent / periodic sync active"
             self.core:Changed()
@@ -99,10 +110,12 @@ function Sync:Hello(force)
     if not self.core.db or self.now() - self.lastHello < (force and 2 or 10) then return end
     self.lastHello = self.now()
     self:Enqueue("H|" .. self.core.guild .. "|" .. M.Digest(self.core.db), "hello")
+    self:Enqueue("bh|" .. self.core.guild .. "|" .. M.BenchDigest(self.core.db), "benchhello")
     self:Enqueue("V|" .. self.core.guild .. "|" .. M.RoleDigest(self.core.db), "rolehello")
     self:Enqueue("I|" .. self.core.guild .. "|" .. M.ScheduleDigest(self.core.db), "schedulehello")
     self:Enqueue("M|" .. self.core.guild .. "|" .. M.TeamLeaderDigest(self.core.db), "teamleaderhello")
     self:Enqueue("b|" .. self.core.guild .. "|" .. M.TeamAssistantDigest(self.core.db), "assistanthello")
+    self:Enqueue("ss|" .. self.core.guild .. "|" .. M.StoneDigest(self.core.db), "stonehello")
     self:Enqueue("e|" .. self.core.guild .. "|" .. M.OffSpecDigest(self.core.db), "offSpechello")
     if self.core.attendanceTeam then self:AttendanceHello(self.core.attendanceTeam) end
     self:ShareProfessions()
@@ -121,6 +134,7 @@ function Sync:Hello(force)
         self:ShareCooldowns()
         self:Enqueue("T|" .. self.core.guild .. "|" .. M.CooldownDigest(self.core.db), "cooldownhello")
     end
+    return true
 end
 function Sync:ScheduleRecord(team, r)
     if self.core:CanEdit() then self:Enqueue(M.ScheduleMessage(self.core.guild, team, r), "s" .. team, true) end
@@ -149,10 +163,10 @@ function Sync:FillAttendance()
                 local day = snapshot.days[snapshot.index]
                 if not day then self.attendanceSnapshots[team] = nil; break end
                 local slot = snapshot.slot
-                snapshot.slot = slot == M.SLOTS and 0 or slot + 1
-                if slot == M.SLOTS then snapshot.index = snapshot.index + 1 end
+                snapshot.slot = slot == M.ATTENDANCE_SLOTS and 0 or slot + 1
+                if slot == M.ATTENDANCE_SLOTS then snapshot.index = snapshot.index + 1 end
                 local dates = self.core.db.attendance[team]
-                if slot == 0 and dates and dates[day] and dates[day].state then
+                if slot == 0 and dates and dates[day] and dates[day].state and not dates[day][0] then
                     self:AttendanceState(team, day, dates[day].state); self.fillingAttendance = nil; return
                 end
                 local r = dates and dates[day] and dates[day][slot]
@@ -179,7 +193,9 @@ function Sync:ScheduleAttendance(team)
     end)
 end
 function Sync:OffSpecRecord(name, r)
-    if self.core:CanEdit() then self:Enqueue(M.OffSpecMessage(self.core.guild, name, r), "offSpec" .. name, true) end
+    if self.core:CanEdit() or M.OwnOffSpec(self.core.me, name, r[2], r[3]) then
+        self:Enqueue(M.OffSpecMessage(self.core.guild, name, r), "offSpec" .. name, true)
+    end
 end
 function Sync:FillOffSpecs()
     if not self.offSpecSnapshot or #self.queue >= 16 then return end
@@ -210,6 +226,9 @@ function Sync:ScheduleOffSpecs()
 end
 function Sync:TeamLeaderRecord(team, r)
     if self.core:CanEdit() then self:Enqueue(M.TeamLeaderMessage(self.core.guild, team, r), "g" .. team, true) end
+end
+function Sync:StoneRecord(key, r)
+    if self.core:CanEdit() then self:Enqueue(M.StoneMessage(self.core.guild,key,r), "stone"..key, true) end
 end
 function Sync:TeamAssistantRecord(key, r)
     if self.core:CanEdit() then self:Enqueue(M.TeamAssistantMessage(self.core.guild, key, r), "assist" .. key, true) end
@@ -404,9 +423,12 @@ function Sync:Snapshot()
     self.lastSnapshot = self.now()
     local digest = M.Digest(self.core.db)
     self:Enqueue("B|" .. self.core.guild .. "|" .. digest, "begin", true)
-    for team = 1, 4 do
-        for slot = 0, M.SLOTS do
-            local key = team * 100 + slot
+    self:SendSlots(0, M.SLOTS)
+end
+function Sync:SendSlots(first, last)
+    for team = 1, M.TEAMS do
+        for slot = first, last do
+            local key = M.SlotKey(team,slot)
             local r = self.core.db.records[key]
             if r then self:Enqueue(M.RecordMessage(self.core.guild, key, r), "r" .. key) end
         end
@@ -424,15 +446,29 @@ function Sync:RequestProfile(name)
 end
 function Sync:ShareProfile()
     local c = self.core
+    if not self.active or not c.me then return end
     local p = c:OwnProfile()
     if not p or not c.me then return end
+    self.profileSent = self.now()
     self:Enqueue(table.concat({"P", c.guild, c.me.name, p[1], p[2], p[3]}, "|"), "profile", true)
+    local name = c.me.name:lower()
+    local os = c.db.offSpecs[name]
+    if os and M.OwnOffSpec(c.me,name,os[2],os[3]) then self:OffSpecRecord(name,os) end
 end
-function Sync:ScheduleSnapshot()
-    if not self.core:CanEdit() or self.replyTimer or self.now() - self.lastSnapshot < 15 then return end
+function Sync:ScheduleSnapshot(bench)
+    local timer = bench and "benchTimer" or "replyTimer"
+    local last = bench and (self.lastBench or -100) or self.lastSnapshot
+    if not self.core:CanEdit() or self[timer] or self.now() - last < 15 then return end
     local delay = 0.4
     for i = 1, #self.core.me.guid do delay = delay + self.core.me.guid:byte(i) / 1000 end
-    self.replyTimer = self.schedule(delay, function() self:Snapshot() end)
+    self[timer] = self.schedule(delay, function()
+        if not bench then self:Snapshot(); return end
+        self.benchTimer = nil
+        if not self.core:CanEdit() then return end
+        self.lastBench = self.now()
+        self:Enqueue("bb|" .. self.core.guild .. "|" .. M.BenchDigest(self.core.db), "benchbegin", true)
+        self:SendSlots(M.SLOTS + 1, M.ROSTER_SLOTS)
+    end)
 end
 function Sync:Receive(prefix, text, channel, sender)
     local c = self.core
@@ -442,7 +478,10 @@ function Sync:Receive(prefix, text, channel, sender)
     local f = M.Split(text)
     if not f or f[2] ~= c.guild then return end
     local kind = f[1]
-    if (kind == "q" or kind == "r") and addon.Recipes then
+    if (kind == "Z" or kind == "z" or kind == "Y" or kind == "y"
+        or kind=="Zh" or kind=="Zi" or kind=="Zq" or kind=="Zp") and addon.Armory then
+        addon.Armory.Receive(self, member, f)
+    elseif (kind == "q" or kind == "r") and addon.Recipes then
         addon.Recipes.Receive(self, member, f)
     elseif kind == "k" and #f == 7 then
         if not c:CanEdit(member) then return end
@@ -472,7 +511,7 @@ function Sync:Receive(prefix, text, channel, sender)
             self.attendanceReplyTimers[team]:Cancel(); self.attendanceReplyTimers[team] = nil
         end
     elseif kind == "d" and #f == 7 then
-        if not c:CanEdit(member) then return end
+        if not c:CanEdit(member) and not M.OwnOffSpec(member, f[3], f[5], tonumber(f[6])) then return end
         local r = {tonumber(f[4]), f[5], tonumber(f[6]), tonumber(f[7])}
         if M.MergeOffSpec(c.db, f[3], r) then
             if c.OffSpecChanged then c:OffSpecChanged() else c:Changed() end
@@ -483,6 +522,12 @@ function Sync:Receive(prefix, text, channel, sender)
         if f[3] == M.OffSpecDigest(c.db) and self.offSpecReplyTimer then
             self.offSpecReplyTimer:Cancel(); self.offSpecReplyTimer = nil
         end
+    elseif kind == "SS" and #f == 7 and c:CanEdit(member) then
+        if M.MergeStone(c.db,tonumber(f[3]),{tonumber(f[4]),f[5],f[6],f[7]}) then c:Changed() end
+    elseif kind == "ss" and #f == 3 and c:CanEdit() and self.now() - (self.lastStone or -100) >= 15
+        and next(c.db.stones) and f[3] ~= M.StoneDigest(c.db) then
+        self.lastStone = self.now()
+        for id, record in pairs(c.db.stones) do self:StoneRecord(id,record) end
     elseif kind == "a" and #f == 6 then
         if not c:CanEdit(member) then return end
         local key, r = tonumber(f[3]), {tonumber(f[4]), f[5], f[6]}
@@ -566,6 +611,12 @@ function Sync:Receive(prefix, text, channel, sender)
         end
     elseif kind == "A" then
         return -- Ignore access settings sent by older addon versions.
+    elseif (kind == "bh" or (kind == "bb" and c:CanEdit(member))) and #f == 3 and c:CanEdit() then
+        if f[3] ~= M.BenchDigest(c.db) then self:ScheduleSnapshot(true)
+        elseif kind == "bb" and self.benchTimer then
+            self.benchTimer:Cancel()
+            self.benchTimer = nil
+        end
     elseif kind == "H" and #f == 3 then
         if not c:CanEdit() then return end
         if f[3] == M.Digest(c.db) then
@@ -584,17 +635,28 @@ function Sync:Receive(prefix, text, channel, sender)
     elseif kind == "K" and #f == 3 and c:CanEdit(member) and f[3] == M.Digest(c.db) then
         c.status = "Roster matches " .. member.name
         c:Changed()
+    elseif kind == "ph" and #f == 2 and c.me and not self.profileTimer then
+        -- A newly connected peer missed our original report. Coalesce arrivals
+        -- and spread replies so a raid logging in together avoids a burst.
+        local delay = math.max(0, 30 - (self.now() - (self.profileSent or -30)))
+        self.profileTimer = self.schedule(delay + math.random() * 4, function()
+            self.profileTimer = nil
+            self:ShareProfile()
+        end)
     elseif kind == "Q" and #f == 3 and c.me and f[3] == c.me.name then
         if self.now() - (self.lastOwnProfile or -100) >= 5 then
             self.lastOwnProfile = self.now()
             self:ShareProfile()
         end
-    elseif kind == "P" and #f == 6 and f[3] == member.name then
+    elseif kind == "P" and #f == 6 and (f[3] == member.name or c:Resolve(f[3]) == member) then
         local class, spec, role = tonumber(f[4]), tonumber(f[5]), tonumber(f[6])
         if class ~= member.classID or not M.specs[class] or not M.Integer(spec, 0, 3)
             or not M.Integer(role, 0, 4) then return end
-        if self.now() - (self.lastProfile[member.name] or -100) < 2 then return end
+        local previous = c.db.profiles[member.name]
+        if previous and previous[1] == class and previous[2] == spec and previous[3] == role
+            and self.now() - (self.lastProfile[member.name] or -100) < 2 then return end
         self.lastProfile[member.name] = self.now()
+        if addon.Armory and addon.Armory.PeerOnline then addon.Armory.PeerOnline(self,member) end
         c:StoreProfile(member.name, {class, spec, role, c:WallTime()})
         c:Changed()
     end

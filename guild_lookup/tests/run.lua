@@ -325,6 +325,30 @@ end
 check(not addon.Results:IsShown() and addon.Results.members == nil, "lockdown releases filtered data")
 check(list.ScrollBox:GetDataProvider():GetSize() == 3, "lockdown leaves native roster available")
 check(counter:GetText() == "Unavailable here", "restriction is visible without a Lua error")
+local saved = {{name="Buddy", online=true}, {name="Another", online=true}, {name="Away", online=false}}
+local oldAPI, oldRoster = ForeverRaidRosterAPI, addon.Roster
+local decorated = 0
+ForeverRaidRosterAPI = {
+    Role = function(name) return name == "Buddy" and 2 or 1 end,
+    DecorateResult = function(_, _, locked) assert(locked); decorated = decorated + 1 end,
+    ClearResult = function() end,
+}
+addon.Roster = {LocalDirectory = function() return saved, true end}
+typeQuery("")
+check(addon.Results.localView and size() == 2 and decorated >= 2, "read-only directory shows online members when native rows are hidden")
+local switch
+for _, f in ipairs(frames) do if f.parent == controls and f:GetText() == "Live roster" then switch = f end end
+check(switch and switch:IsVisible(), "native roster remains reachable")
+typeQuery("healer")
+check(size() == 1 and addon.Results.members[1].name == "Buddy" and not addon.Native.owner, "local role lookup never binds a protected native click")
+addon.Results.rows[1].scripts.OnClick(nil,"RightButton")
+check(size() == 2 and edit:GetText() == "", "right click clears the saved search")
+switch.scripts.OnClick()
+check(not addon.Results:IsShown() and switch:GetText() == "Saved roster", "live switch removes the overlay")
+switch.scripts.OnClick()
+check(addon.Results.localView and size() == 2, "saved roster can be reopened")
+ForeverRaidRosterAPI, addon.Roster = oldAPI, oldRoster
+typeQuery("mage")
 lockdown = false
 list:RefreshListDisplay()
 check(size() == 2 and addon.Results:IsShown(), "search resumes after restrictions lift")

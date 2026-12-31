@@ -2,7 +2,7 @@
 param()
 $ErrorActionPreference = 'Stop'
 $addonSource = Join-Path $PSScriptRoot 'ForeverRaidTeams'
-$runtimeFiles = @('ForeverRaidTeams.toc') + @(Get-Content -LiteralPath (Join-Path $addonSource 'ForeverRaidTeams.toc') | Where-Object { $_ -match '^[A-Za-z][A-Za-z0-9_]*\.lua$' })
+$runtimeFiles = @('ForeverRaidTeams.toc', 'VioletGemHD.tga') + @(Get-Content -LiteralPath (Join-Path $addonSource 'ForeverRaidTeams.toc') | Where-Object { $_ -match '^[A-Za-z][A-Za-z0-9_]*\.lua$' })
 $outputDirectory = Join-Path (Split-Path $PSScriptRoot -Parent) 'dist'
 $licenseSource = Join-Path (Split-Path $PSScriptRoot -Parent) 'LICENSE'
 if (-not (Test-Path -LiteralPath $licenseSource -PathType Leaf)) { throw 'Missing project LICENSE.' }

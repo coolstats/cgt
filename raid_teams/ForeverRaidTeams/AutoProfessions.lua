@@ -103,6 +103,7 @@ end
 function A:Finish(status, success)
     self.pending, self.awaitGuild = false, false
     self.status = status
+    if success and addon.AutoRecipes then addon.AutoRecipes:Queue() end
     if self.report then
         self.report = nil
         if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Cool Guild Tools professions: " .. status) end
@@ -188,7 +189,3 @@ events:SetScript("OnEvent", function(_, event)
         if A.pending then A:Queue(0.25, true) end
     end
 end)
-if SlashCmdList then
-    SLASH_CGTPROFESSIONS1 = "/cgtprof"
-    SlashCmdList.CGTPROFESSIONS = function() A:Request() end
-end

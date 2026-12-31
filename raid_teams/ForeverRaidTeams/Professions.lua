@@ -410,6 +410,7 @@ function P:RecipeControls()
     if draft and (not C.me or C.me.guid ~= draft.guid or C.guild ~= draft.guild) then
         self.recipeDraft, draft = nil, nil
     end
+    if not draft and addon.AutoRecipes then addon.AutoRecipes:ResumeEditor() end
     for _, tab in ipairs(self.nav) do
         local chosen = self.view == tab.view
         tab.line:SetShown(chosen)
@@ -493,7 +494,7 @@ function P:RecipeMatches(q)
     self.empty:SetText(not self.recipeDraft and self.onlineOnly:GetChecked() and "No matching crafters online." or "No matching recipes.")
     if self.levelTimer then self.status:SetText("Loading item levels...")
     elseif self.recipeDraft then self.status:SetText(self.recipeDraft.note or "Click to select recipes, then save to share.")
-    elseif not reported then self.status:SetText("Open My recipes to scan and share your crafts.")
+    elseif not reported then self.status:SetText("Open your profession to scan, or use My recipes.")
     else self.status:SetText("Click a name to whisper. Click + to see more crafters.") end
     return matches
 end
@@ -696,6 +697,7 @@ function P:Close()
     self.hovered, self.pendingTooltipItem, self.sort = nil, nil, "relevance"
     self.recipeSort:SetDefaultText("Relevance")
     self.recipeDraft, self.recipeSkill, self.expanded = nil, nil, nil
+    if addon.AutoRecipes then addon.AutoRecipes:ResumeEditor() end
     self.recipeCategory, self.recipeCache = "all", nil
     self.recipeFilter:SetDefaultText("All recipes")
     self.onlineOnly:SetChecked(false)
@@ -736,7 +738,7 @@ function P:Tabs()
     end
 end
 function P:Open()
-    if addon.Statistics and addon.Statistics.active then addon.Statistics:Close() end
+    if addon.Armory and addon.Armory.active then addon.Armory:Close() end
     local frame = CommunitiesFrame
     local guild = C_Club.GetGuildClubId()
     if not guild or frame:GetSelectedClubId() ~= guild then return end
@@ -799,7 +801,12 @@ function P:Install()
     self.recipeEdit:SetPoint("TOPRIGHT", -94, -9)
     self.recipeScan = button(p, "Scan", 60, function()
         local draft = self.recipeDraft
-        if draft then draft.note = D.Scan(draft) .. " detected / check the list before sharing"; self:Refresh() end
+        if draft then
+            local n = D.Scan(draft)
+            draft.note = n > 0 and (n .. " detected / check the list before sharing")
+                or "Open your profession and scan again, or select crafts below."
+            self:Refresh()
+        end
     end)
     self.recipeScan:SetPoint("RIGHT", self.recipeEdit, "LEFT", -5, 0)
     self.recipeCancel = button(p, "Cancel", 68, function()
@@ -852,7 +859,7 @@ function P:Install()
             PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON); self:SetView("cooldowns", choice)
         end)
         card:SetScript("OnEnter", function()
-            GameTooltip:SetOwner(card, "ANCHOR_TOP"); GameTooltip:AddLine(service.item and "Cured Rugged Hide / Salt Shaker" or service.name)
+            GameTooltip:SetOwner(card, "ANCHOR_TOP"); GameTooltip:AddLine(service.name .. (service.item and " / Salt Shaker" or ""))
             GameTooltip:AddLine("Click to see crafters. Ctrl-click to inspect.", 1, 1, 1, true)
             GameTooltip:AddLine("Ready counts use online reports from the last two hours.", 1, 1, 1, true)
             GameTooltip:AddLine("Offline timers are estimates. Cooldowns are reported hourly and after use.", 0.7, 0.7, 0.7, true); GameTooltip:Show()

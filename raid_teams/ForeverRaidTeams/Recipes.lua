@@ -711,16 +711,43 @@ function D.Draft()
     if not C.me or not C.db then return end
     return {guid = C.me.guid, guild = C.guild, selected = decode(C.db.recipes[C.me.guid]) or {}}
 end
-function D.Scan(draft)
-    -- Only add positive matches. Some clients omit profession spells.
+local function safe(value) return not issecretvalue or not issecretvalue(value) end
+local function read(fn, ...)
+    if type(fn) ~= "function" then return end
+    local ok, value = pcall(fn, ...)
+    if ok and safe(value) then return value end
+end
+function D.ScanBlocked()
+    return (InCombatLockdown and read(InCombatLockdown) ~= false) or
+        (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and read(C_ChatInfo.InChatMessagingLockdown) ~= false)
+end
+-- Recipe info can refer to another character while browsing a linked or guild book.
+local foreign = {"IsTradeSkillLinked", "IsTradeSkillGuild", "IsTradeSkillNPC", "IsNPCCrafting", "IsDataSourceChanging"}
+function D.OwnBook()
+    local api = C_TradeSkillUI
+    if not api or not api.GetRecipeInfo then return end
+    for _, key in ipairs(foreign) do
+        if api[key] and read(api[key]) ~= false then return end
+    end
+    return api.GetRecipeInfo
+end
+local function learned(getInfo, id)
+    local info = getInfo(id)
+    if not safe(info) or type(info) ~= "table" or (canaccesstable and not canaccesstable(info)) then return end
+    if not safe(info.recipeID) or (info.recipeID and info.recipeID ~= id) then return end
+    if safe(info.learned) then return info.learned end
+end
+function D.Detect(r, book)
     local known = C_SpellBook and C_SpellBook.IsSpellKnown or IsPlayerSpell or IsSpellKnown
-    local n = 0
-    if known then
-        for _, r in ipairs(D.list) do
-            local ok, value = pcall(known, r.spell)
-            if ok and (not issecretvalue or not issecretvalue(value)) and value == true then
-                draft.selected[r.id], n = true, n + 1
-            end
+    if read(known, r.spell) == true then return true end
+    if book then return read(learned, book, r.spell) end
+end
+function D.Scan(draft)
+    if D.ScanBlocked() then return 0 end
+    local book, n = D.OwnBook(), 0
+    for _, r in ipairs(D.list) do
+        if D.Detect(r, book) == true then
+            draft.selected[r.id], n = true, n + 1
         end
     end
     return n
@@ -731,6 +758,18 @@ function D.Save(draft)
     for _, r in ipairs(D.list) do if draft.selected[r.id] then ids[#ids + 1] = r.id end end
     local data = #ids == 0 and "-" or table.concat(ids, ",")
     if not decode(data) then return false end
+    -- Clicking a checked recipe leaves an explicit false in the editor.
+    -- Remember only deliberate exclusions, never infer them from missing data.
+    local db = CoolGuildToolsCharacterDB
+    for id, selected in pairs(draft.selected) do
+        if selected == false and D.byID[id] then
+            if type(db) ~= "table" then db = {setupComplete = 0}; CoolGuildToolsCharacterDB = db end
+            if type(db.recipeHidden) ~= "table" then db.recipeHidden = {} end
+            db.recipeHidden[id] = true
+        elseif selected and type(db) == "table" and type(db.recipeHidden) == "table" then
+            db.recipeHidden[id] = nil
+        end
+    end
     C.db.recipes[draft.guid] = data
     D.revision = (D.revision or 0) + 1
     D.Share(C.sync, true)

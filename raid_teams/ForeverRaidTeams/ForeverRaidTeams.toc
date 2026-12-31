@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: |cff00ccffCool Guild Tools|r
-## Notes: Guild search, statistics, raid rosters, attendance, raid tools, professions and cooldowns.
+## Notes: Guild Armory, search, statistics, raid rosters, attendance, raid tools, professions and cooldowns.
 ## Author: coolstats
-## Version: 0.9.67
+## Version: 0.9.143
 ## SavedVariables: ForeverRaidTeamsDB
 ## SavedVariablesPerCharacter: CoolGuildToolsCharacterDB
 
@@ -22,12 +22,18 @@ Consumables.lua
 RaidLeader.lua
 RaidUsage.lua
 RaidCooldowns.lua
+RaidCooldownBar.lua
 RaidLeaderView.lua
+ReadyCheck.lua
 Roster.lua
 Professions.lua
 Statistics.lua
+Armory.lua
+ArmoryView.lua
 Search.lua
 Native.lua
 GuildLookup.lua
 Onboarding.lua
 Attendance.lua
+AutoRecipes.lua
+Commands.lua

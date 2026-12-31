@@ -14,6 +14,9 @@ do
     check(P.view == "recipes" and #P.matches == 425 and P.recipeBar:IsVisible(), "landing view covers the full catalogue")
     check(P.cooldownCards[1]:IsVisible() and P.cooldownCards[2]:IsVisible() and P.cooldownCards[3]:IsVisible(),
         "all cooldowns stay above recipes")
+    for i, name in ipairs({"Arcanite Bar", "Mooncloth", "Cured Rugged Hide"}) do
+        check(P.cooldownCards[i].title:GetText() == name, "cooldown card uses the full item name for " .. name)
+    end
     check(P.rows[1].cells[2]:GetText():find("No reports") and not P.rows[1].links[1]:IsShown(), "no invented crafters")
     P.panel:SetSize(730, 430); P:Refresh()
     local D = ctx.addon.Recipes

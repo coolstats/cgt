@@ -30,7 +30,7 @@ if ((Get-Content -LiteralPath (Join-Path $backupPath 'Native.lua') -Raw).Trim() 
 if ((Get-FileHash -LiteralPath $saved -Algorithm SHA256).Hash -ne $savedHash) { throw 'Saved data was changed.' }
 $source = Join-Path $projectRoot 'ForeverRaidTeams'
 $manifest = Get-Content -LiteralPath (Join-Path $source 'ForeverRaidTeams.toc')
-$files = @('ForeverRaidTeams.toc') + @($manifest | Where-Object { $_ -match '^[A-Za-z][A-Za-z0-9_]*\.lua$' })
+$files = @('ForeverRaidTeams.toc', 'VioletGemHD.tga') + @($manifest | Where-Object { $_ -match '^[A-Za-z][A-Za-z0-9_]*\.lua$' })
 foreach ($file in $files) {
     if ((Get-FileHash -LiteralPath (Join-Path $source $file) -Algorithm SHA256).Hash -ne
         (Get-FileHash -LiteralPath (Join-Path (Join-Path $fixtureAddOns 'ForeverRaidTeams') $file) -Algorithm SHA256).Hash) {

@@ -30,6 +30,75 @@ cf:Show(); UI.tab:Click()
 assert(C:SaveSlot(1, 1, "Master", 1, 1, 2))
 assert(C:SaveSlot(1, 2, "Officer", 2, 2, 1))
 assert(C:SaveSlot(1, 3, "Guest Friend-Other", 4, 3, 2, true))
+do
+    assert(C:SaveSlot(1,4,"Raider",9,4,1))
+    check(UI.summary:GetText():find("VioletGemHD.tga:14:14:0:0|t 1",1,true), "header counts unassigned warlocks")
+    UI.teamButtons[2]:Click()
+    check(UI.engineers.warlocks == 0, "warlock count is team specific")
+    UI.teamButtons[1]:Click()
+    UI:Edit(4)
+    local ss = UI.inspector.stone
+    check(ss:IsShown() and ss:IsEnabled(),"select a warlock before forming a raid")
+    local function expectStone(name)
+        check(ss:IsVisible() and not UI.stonePick and ss.text:GetText() == (name and name:match("^[^-]+") or "Assign Soulstone"),
+            "gem reflects selected warlock immediately")
+    end
+    ss:Click()
+    check(UI.stonePrompt:IsVisible() and not ss:IsVisible() and UI.rows[2].pick:IsShown()
+        and not UI.rows[10].pick:IsShown(),"pick mode highlights occupied rows")
+    UI.rows[10]:Click()
+    UI.rows[2].scripts.OnMouseDown(nil,"LeftButton")
+    UI.rows[2].scripts.OnDragStart()
+    check(UI.stonePick and not UI.drag and not UI.pendingGrab,"empty slots and dragging cannot change the roster")
+    UI.rows[2]:Click()
+    UI.rows[2].scripts.OnDoubleClick(nil,"LeftButton")
+    check(UI:Record(2) and UI.selectedSlot == 4 and not UI.rows[2].pick:IsShown(),"target double click preserves both players")
+    expectStone("Officer-Realm")
+    ss:Click(); UI.rows[1].scripts.OnClick(nil,"RightButton")
+    expectStone("Officer-Realm")
+    ss:Click(); UI.stonePrompt.cancel:Click()
+    expectStone("Officer-Realm")
+    assert(C:SaveSlot(1,5,"Another Warlock-Other",9,4,1,true))
+    check(UI.engineers.warlocks == 2, "guest warlocks count alongside assigned warlocks")
+    UI:Edit(5)
+    expectStone(nil)
+    ss:Click(); UI.rows[1]:Click()
+    expectStone("Master-Realm")
+    UI:Edit(4)
+    expectStone("Officer-Realm")
+    UI:Edit(5)
+    expectStone("Master-Realm")
+    ss:Click(); UI.stonePrompt.clear:Click()
+    expectStone(nil)
+    ss:Click(); C.me = raider; UI:Refresh()
+    check(not UI.stonePick and not ss:IsEnabled(),"permission loss cancels assignment")
+    C.me = owner
+    UI:Edit(4)
+    expectStone("Officer-Realm")
+    assert(C:RemoveSlot(1,5))
+    local recipient = UI.rows[2]
+    check(recipient.stone:GetTexture() == "Interface\\AddOns\\ForeverRaidTeams\\VioletGemHD.tga"
+        and recipient.stone:GetWidth() == 16, "target uses the custom Soulstone gem")
+    check(recipient.stone:IsShown() and recipient.stone.point[2] == recipient.role
+        and recipient.stoneCasters == "Raider" and not UI.rows[4].stone:IsShown(), "Soulstone is beside the target role")
+    assert(C:SetTeamAssistant(1,"Officer-Realm",true))
+    check(recipient.stone.point[2] == recipient.crown and recipient.crown:IsShown(), "Soulstone moves left of assist")
+    assert(C:SetTeamAssistant(1,"Officer-Realm",false))
+    assert(C:MoveSlot(1,2,9))
+    check(UI.rows[9].stone:IsShown() and not recipient.stone:IsShown(), "marker follows the target")
+    assert(C:MoveSlot(1,9,2))
+    check(C:StoneTarget(1,"Raider-Realm")=="Officer-Realm" and not C:StoneTarget(2,"Raider-Realm"),"team specific Soulstone target")
+    assert(C:MoveSlot(1,4,12))
+    C.me = raider
+    check(not C:SetStone(1,"Raider-Realm","Master-Realm") and C:StoneTarget(1,"Raider-Realm")=="Officer-Realm",
+        "target follows a moving caster and members cannot edit")
+    C.me = owner
+    assert(C:RemoveSlot(1,12))
+    check(not recipient.stone:IsShown() and not recipient.stoneCasters, "removing caster clears target icon and tooltip")
+    assert(C:SaveSlot(1,4,"Raider",9,4,1))
+    check(not C:StoneTarget(1,"Raider-Realm"),"removed warlock cannot inherit an old plan")
+    assert(C:RemoveSlot(1,4))
+end
 UI:Edit(1)
 local crown = UI.inspector.crown
 local crownLines, addCrownLine = {}, GameTooltip.AddLine
@@ -151,6 +220,9 @@ R:Open(); R.ready:Click(); R.pull:Click()
 local automatic = R.checkRun
 R.events.scripts.OnEvent(nil, "READY_CHECK", "Master-Realm")
 check(automatic and automatic.public and R.checkRun == automatic, "the native echo does not duplicate the ready check report")
+check(automatic.nonce:match("^B1:RC:") and not R.frame.columns[6]:IsShown() and not R.rows[1].cells[5]:IsShown(),
+    "automatic checks omit weapon coatings in the request and remote")
+check(ctx.addon.ReadyCheck.answers[units[4].guid] == "offline", "offline players are not treated as declining")
 check(ready == 1 and pull == 10, "real button actions invoke Blizzard ready check and 10-second countdown")
 cf:Show(); UI.tab:Click(); UI.leaderTools:Click(); cf:Hide()
 check(R.frame:IsVisible() and R.frame:GetParent() == UIParent, "the remote remains independently visible after closing the guild window")
@@ -221,8 +293,45 @@ check(officer.weapon == "present" and request.pending == 1, "only the first vali
 ctx.advance(12)
 local posted = table.concat(chat, "\n")
 check(not R.checkRun and not R.checkTimer and R.results[1].weapon == "unknown"
-    and posted:find("Master (flask <5m)", 1, true) and posted:find("Officer (flask, food, elixir, Firewater)", 1, true)
-    and posted:find("Unverified: Guest Friend, Raider", 1, true), "automatic names separate expiry, missing and unverified")
+    and posted == table.concat({
+        "CGT Flask - Missing: Officer / Expires in <5 min: Master",
+        "CGT Food - Missing: Officer",
+        "CGT Elixir - Missing: Officer",
+        "CGT Firewater - Missing: Officer",
+        "CGT Unverified: Guest Friend, Raider",
+    }, "\n"), "public checks separate consumables in order and label expiry without reporting unknown weapons as missing")
+do
+    local function format(results)
+        local report = {results = results, Report = function(self, lines) self.lines = lines end}
+        R.ReportBuffs(report, {expected=#results})
+        return report.lines
+    end
+    local lines = format({
+        {display="Conta", flask="missing", food="missing", elixir="missing", firewater="missing", weapon="unknown"},
+        {display="Jump", flask="missing", food="missing", elixir="missing", firewater="missing", weapon="missing"},
+    })
+    check(#lines == 5 and lines[1] == "CGT Flask - Missing: Conta, Jump"
+        and lines[2] == "CGT Food - Missing: Conta, Jump" and lines[3] == "CGT Elixir - Missing: Conta, Jump"
+        and lines[4] == "CGT Firewater - Missing: Conta, Jump" and lines[5] == "CGT Weapon buff - Missing: Jump",
+        "a party member appears once under each affected category")
+    local rows = {}
+    for i, state in ipairs({"missing", "low", "present"}) do
+        rows[i] = {display="Player"..i, flask="present", flaskLeft=300, food=state, foodLeft=299,
+            elixir="present", firewater="skip", weapon="present"}
+    end
+    lines = format(rows)
+    check(#lines == 1 and lines[1] == "CGT Food - Missing: Player1 / Low tier: Player2 / Expires in <5 min: Player3",
+        "one food message distinguishes all three problems and omits healthy or exempt categories")
+    for i=4,40 do
+        rows[i] = {display="Long player name "..i, food="present", foodLeft=200}
+    end
+    lines = format(rows)
+    check(#lines > 1, "long categories wrap")
+    for i=2,#lines do
+        check(#lines[i] <= 240 and lines[i]:find("CGT Food - Expires in <5 min: Long player name ",1,true) == 1,
+            "continuations repeat the category and reason without splitting a name")
+    end
+end
 check(R.overview.title:GetText() == "Consumables overview" and R.overview.cards[1].stats:GetText():find("ReadyCheck-NotReady", 1, true)
     and R.overview.cards[1].stats:GetText():find("ReadyCheck-Ready", 1, true), "local overview shows checks and crosses")
 check(R.results[1].flask == "unknown" and R.results[4].food == "unknown", "offline and out-of-range auras remain unknown")
@@ -303,22 +412,72 @@ check(scan(4, "DAMAGER", {dish}).food == "unknown", "XP percentages are not buff
 check(scan(4, "DAMAGER", {{spellId = 99999, name = "Localized Well Fed"}}).food == "unknown", "unmapped Well Fed is ungraded")
 check(scan(4, "DAMAGER", {{spellId = 19705, name = "Localized Well Fed"}}).food == "low", "low-level food gets a distinct warning")
 local function buff(id) return {spellId = id, name = "Buff " .. id, expirationTime = GetTime() + 1800} end
+do
+    check(scan(1,"DAMAGER",{buff(15852)}).food=="present" and B.usageCategory[15852]==B.foodColumn,"Chili counts as food")
+    check(scan(1,"DAMAGER",{buff(19705),buff(15852)}).food=="present","Chili overrides weak Well Fed")
+    for _,id in ipairs({3160,11328,11334,1250984,1250988,11390,1250925,24363}) do
+        check(scan(1,"DAMAGER",{buff(id)}).elixir=="low","low elixir "..id)
+        check(scan(1,"DAMAGER",{buff(id),buff(17538)}).elixir=="present","Mongoose wins over low elixir")
+    end
+    local remote=scan(1,"DAMAGER",{})
+    check(B.MergeReport(remote,"1P300,11334:1800",C_Spell.GetSpellName) and remote.elixir=="low" and remote.food=="present","grade reported elixir")
+    check(B.MergeReport(remote,"1M0,17538:800",C_Spell.GetSpellName) and remote.elixir=="present","confirmed report overrides low")
+    check(scan(1,"DAMAGER",{buff(11334),secret}).elixir=="unknown","partial scan avoids false warning")
+    scan(1,"DAMAGER",{buff(11334),buff(19705)})
+    local member={unit="raid2",online=true}
+    check(B.Pack(R:Buffs(member,true)):find(",11334:",1,true) and not B.Pack(R:Buffs(member,true,true)):find(",11334:",1,true),"compatible reports for old leaders")
+    local original, whispers = C_ChatInfo.SendChatMessage, {}
+    C_ChatInfo.SendChatMessage=function(line,channel,_,target)
+        if channel=="WHISPER" then whispers[#whispers+1]={line,target} end
+    end
+    R:CheckBuffs(false); ctx.advance(12)
+    check(#whispers==0,"private checks stay private")
+    R:CheckBuffs(true,true); ctx.advance(12)
+    check(#whispers==1 and whispers[1][2]=="Officer-Realm" and whispers[1][1]:find("low-level food",1,true)
+        and whispers[1][1]:find("low-tier elixir",1,true),"one combined ready check whisper")
+    R:CheckBuffs(true); ctx.advance(12)
+    check(#whispers==1,"repeat checks are throttled")
+    ctx.advance(61)
+    scan(1,"DAMAGER",{buff(17539)})
+    R:CheckBuffs(true); ctx.advance(12)
+    check(#whispers==1,"raid-tier spell power on a warrior never triggers a whisper")
+    local function timed(id, seconds)
+        return {spellId=id, expirationTime=GetTime()+seconds}
+    end
+    scan(1,"DAMAGER",{timed(17626,320),buff(15852),timed(17538,0)})
+    R:CheckBuffs(true,true); ctx.advance(12)
+    check(#whispers==1,"long and expired buffs do not trigger whispers")
+    scan(1,"DAMAGER",{timed(17626,240),timed(15852,180),timed(17538,90),buff(17539)})
+    R:CheckBuffs(false); ctx.advance(12)
+    check(#whispers==1,"private expiry scan stays silent")
+    R:CheckBuffs(true,true); ctx.advance(12)
+    check(#whispers==2 and whispers[2][2]=="Officer-Realm" and whispers[2][1]:match("flask %d:%d%d, food %d:%d%d, elixir %d:%d%d"),
+        "all three expiry timers share a single whisper")
+    R:CheckBuffs(true,true); ctx.advance(12)
+    check(#whispers==2,"expiry warnings respect the per-player throttle")
+    ctx.advance(61)
+    scan(1,"DAMAGER",{timed(17626,210),buff(19705),buff(11334)})
+    R:CheckBuffs(true,true); ctx.advance(12)
+    check(#whispers==3 and whispers[3][1]:find("low-level food and low-tier elixir",1,true) and whispers[3][1]:find("flask "),
+        "quality and expiry warnings share one whisper")
+    C_ChatInfo.SendChatMessage=original
+end
 local mage = scan(8, "DAMAGER", {buff(17538), buff(17038)})
-check(mage.profile == "caster" and mage.elixir == "missing" and mage.firewater == "skip", "Mongoose cannot satisfy a mage")
+check(mage.profile == "caster" and mage.elixir == "present" and mage.firewater == "skip", "Mongoose qualifies independently of class")
 check(scan(8, "DAMAGER", {buff(17539)}).elixir == "present", "Greater Arcane qualifies for a mage")
 for _, role in ipairs({"DAMAGER", "TANK"}) do
     local paladin = scan(2, role, {buff(17539)})
-    check(paladin.elixir == "present" and paladin.expected:find("Greater Arcane", 1, true)
+    check(paladin.elixir == "present"
         and paladin.firewater == "missing", "spell power counts for melee and tank paladins independently of Firewater")
-    local both = scan(2, role, {buff(17538), buff(11390), buff(1310077), buff(17038)})
+    local both = scan(2, role, {buff(17538), buff(17539), buff(1310077), buff(17038)})
     check(both.elixir == "present" and both.firewater == "present" and both.elixirInfo:find("17538")
-        and both.elixirInfo:find("11390") and both.elixirInfo:find("1310077") and not both.elixirInfo:find("other"),
+        and both.elixirInfo:find("17539") and both.elixirInfo:find("1310077") and not both.elixirInfo:find("other"),
         "physical, Arcane and Holy Power can all qualify on the same paladin")
     check(scan(2, role, {buff(17538)}).elixir == "present", "spell power remains optional")
 end
-check(scan(1, "TANK", {buff(17539)}).elixir == "missing", "warrior tanks still need a qualifying physical or defensive elixir")
+check(scan(1, "TANK", {buff(17539)}).elixir == "present", "spell power qualifies for tanks")
 check(scan(2, "HEALER", {buff(1250926)}).elixir == "present", "healing paladins retain healer eligibility")
-check(scan(2, "DAMAGER", {buff(11474)}).elixir == "missing", "unrelated spell schools do not qualify for paladins")
+check(scan(2, "DAMAGER", {buff(11474)}).elixir == "present", "any raid-tier school qualifies for paladins")
 local shortArcane = buff(17539)
 shortArcane.expirationTime = GetTime() + 120
 local mixed = scan(2, "TANK", {shortArcane, buff(17538)})
@@ -336,7 +495,13 @@ C.db.profiles[shamanName] = nil
 check(scan(3, "DAMAGER", {buff(1250918)}).elixir == "present", "Cunning qualifies for hunters")
 check(scan(1, "TANK", {buff(1250920)}).elixir == "present", "Phalanx qualifies for tanks")
 check(scan(5, "HEALER", {buff(1250926)}).elixir == "present", "Greater Cleric's qualifies for healers")
-check(scan(7, "DAMAGER", {buff(17538)}).elixir == "unknown", "an ambiguous hybrid remains ungraded")
+check(scan(7, "DAMAGER", {buff(17538)}).elixir == "present", "hybrids qualify without a known spec")
+do
+    local hybrid = scan(7, "DAMAGER", {buff(11334)})
+    check(hybrid.elixir == "low", "unknown spec still receives tier checks")
+    check(B.MergeReport(hybrid, "1P300,11474:600,17538:800", C_Spell.GetSpellName)
+        and hybrid.elixir=="present" and hybrid.elixirLeft==600, "mixed remote buffs qualify without a spec")
+end
 local fighter = scan(1, "DAMAGER", {buff(1293742), buff(1250986), buff(24799)})
 check(fighter.elixir == "present" and fighter.firewater == "missing", "Grizzly alone does not satisfy the AP check")
 B.Weapons(fighter, 1643, -2)
@@ -358,9 +523,17 @@ local reply = packets[#packets]
 check(#packets == packetCount + 1 and reply[3] == "WHISPER" and reply[4] == "Officer-Realm"
     and #reply[2] <= 255 and not reply[2]:find("99999") and reply[2]:find("17538"), "only consumables are returned privately")
 local data = M.Split(reply[2])[6]
+ctx.advance(0.3)
+local savedWeapons = B.OwnWeapons
+B.OwnWeapons = function() error("ready check must not inspect weapons") end
+R:Receive("CGTRaid1", "W|B1:RC:test", "RAID", "Officer-Realm")
+check(packets[#packets][2]:find("w|B1:RC:test|" .. units[1].guid .. "|-1|-1|", 1, true) == 1
+    and packets[#packets][2]:find("17538"), "ready replies retain the legacy packet shape without coating data")
+B.OwnWeapons = savedWeapons
 auras.raid2 = {buff(17538), buff(17038), buff(17626), buff(24799)}
 R.buffs:Click()
 local run = R.checkRun
+check(R.frame.columns[6]:IsShown() and R.rows[1].cells[5]:IsShown(), "manual checks restore the coating column")
 local function reportFrom(index, payload)
     local u = units[index]
     R:Receive("CGTRaid1", table.concat({"w", run.nonce, u.guid, 1643, -2, payload}, "|"), "WHISPER", u.name .. "-" .. u.realm)
@@ -395,10 +568,91 @@ do
     local function receive(text, sender, channel) R:Receive("CGTRaid1", text, channel or "WHISPER", sender or "Officer-Realm") end
     local before = #chat
     R:Close()
+    local P = ctx.addon.ReadyCheck
+    P:Close()
+    local sent = #packets
+    SlashCmdList.CGTREADY("off")
+    R.events.scripts.OnEvent(nil, "READY_CHECK", "Master")
+    check(not P.frame:IsShown() and not R.checkRun and #packets == sent, "automatic ready checks can be disabled")
+    SlashCmdList.CGTREADY("on")
+    SlashCmdList.CGTREADY()
+    check(P.frame:IsShown() and #packets == sent and #chat == before and not R.checkRun, "popup preview is local only")
+    P:Close()
+    canLead = false
+    R.events.scripts.OnEvent(nil, "READY_CHECK", "Officer-Realm", 2)
+    local function answer(name)
+        for _, row in ipairs(P.frame.rows) do
+            if row.data and row.data.display == name then return row.cells[5]:GetText() end
+        end
+        return ""
+    end
+    check(P.frame:IsShown() and #P.rows == 3 and not R.checkRun and P.frame.rows[1].data.display == "Master",
+        "non-leaders see their own buffs first and the full roster without opening raid tools")
+    check(answer("Officer"):find("Yes") and answer("Master"):find("Waiting"), "native initiator starts ready")
+    local width = P.frame.bar:GetWidth()
+    local first = P.frame.rows[1]
+    check(first.cells[5].point[2] + first.cells[5]:GetWidth() <= first.name.point[2]
+        and first.name.point[2] + first.name:GetWidth() <= first.cells[1].point[2],
+        "ready answer, player and consumables fit left to right")
+    local track = P.frame.bar.point[2]
+    check(track.point[1] == "TOPLEFT" and track.point[3] == -1 and track:GetWidth() == width
+        and width == P.frame:GetWidth() - 2 and P.frame.bar:GetHeight() == 5, "countdown starts full at the top")
+    local cheese
+    for _, child in ipairs(P.frame.children) do
+        if child:GetTexture() == "Interface\\Icons\\INV_Misc_Food_01" then cheese = child end
+    end
+    check(cheese and cheese.point[2] == first.cells[2].point[2] + 23, "Well Fed cheese sits over the food column")
+    ctx.advance(0.017); P.frame.scripts.OnUpdate(P.frame)
+    check(P.frame.bar:GetWidth() < width and P.frame.bar:GetWidth() > width - 1 and P.frame.time:GetText() == "20s",
+        "fractional bar movement between buff ticks")
+    P.frame.scripts.OnEvent(nil, "READY_CHECK_CONFIRM", "player", false)
+    P:Event("READY_CHECK_CONFIRM", secret, true)
+    P:Event("READY_CHECK_CONFIRM", "raid3", secret)
+    local prior = auras.player
+    auras.player = {}
+    P:Event("UNIT_AURA", "player"); ctx.advance(0.3)
+    check(P.frame.rows[1].cells[1]:GetText():find("NotReady"), "personal missing flask shows a red cross")
+    auras.player = {buff(17626)}
+    P:Event("UNIT_AURA", "player"); ctx.advance(0.3)
+    check(P.frame.rows[1].cells[1]:GetText():find("Check-Ready", 1, true) and answer("Master"):find("No")
+        and answer("Guest Friend"):find("Waiting"), "aura changes keep a real decline separate from unverified answers")
+    P:Event("READY_CHECK_FINISHED"); ctx.advance(0.3)
+    check(answer("Guest Friend"):find("No reply") and answer("Officer"):find("Yes"), "native completion preserves confirmations and leaves nonresponders distinct")
+    auras.player = prior
+    ctx.advance(19)
+    check(P.frame:IsShown() and P.frame.time:GetText() == "1s", "short native check still leaves 20 seconds to read")
+    ctx.advance(0.2)
+    check(not P.frame:IsShown() and not P.timer and not P.rows and not next(P.frame.events) and #chat == before,
+        "20-second timeout removes temporary listeners without reporting in chat")
+    check(not P.frame.scripts.OnUpdate and not P.byGuid and not P.answers, "timeout releases animation and reply state")
+    canLead = true
+    GetReadyCheckStatus = function(token) return token == "raid3" and "ready" or secret end
     R.events.scripts.OnEvent(nil, "READY_CHECK", "Officer-Realm")
     check(not R.checkRun, "another initiator cannot make the assistant spam chat")
+    check(P.frame:IsShown() and #P.rows == 3 and answer("Guest Friend"):find("Yes") and answer("Master"):find("Waiting"),
+        "a fresh check reads native status and forgets the previous check")
+    GetReadyCheckStatus = nil
+    P.frame.close:Click()
+    check(not P.frame:IsShown() and not P.timer, "dismissal cancels timeout")
     R.events.scripts.OnEvent(nil, "READY_CHECK", "Master")
-    ctx.advance(8)
+    check(P.frame:IsShown() and P.rows[1].weapon == "unknown", "leader gets a popup even with raid command closed")
+    run = R.checkRun
+    P:Event("READY_CHECK_CONFIRM", "raid3", true)
+    reportFrom(3, data)
+    ctx.advance(0.3)
+    check(P.rows[1].reported and not P.rows[1].weaponInfo and answer("Guest Friend"):find("Yes"),
+        "a fully buffed player remains visible and a legacy private report cannot overwrite their answer")
+    P:Event("READY_CHECK_FINISHED")
+    ctx.advance(9.7); P.frame.scripts.OnUpdate(P.frame)
+    check(math.abs(P.frame.bar:GetWidth() - width / 2) < 0.01 and track:GetWidth() == width,
+        "the fill drains to half at ten seconds while the track stays full width")
+    ctx.advance(9.9)
+    check(P.frame:IsShown(), "leader popup remains visible until 20 seconds")
+    ctx.advance(0.2)
+    check(not P.frame:IsShown(), "leader popup closes after 20 seconds")
+    local report = table.concat(chat, "\n", before + 1)
+    check(not report:lower():find("weapon") and report:find("Consumes ready: Guest Friend, Officer", 1, true),
+        "ready chat ignores both missing and unknown weapons")
     check(#chat > before and not R.checkRun and not R.results, "native ready check posts even with the remote closed")
     local oldIcon = C_Item.GetItemIconByID
     C_Item.GetItemIconByID = function(item) return item + 50000 end
@@ -410,15 +664,111 @@ do
     local function header(spell) return R.frame.itemTips[slot(spell)] end
     R:Open()
     local originalWidth = R.frame:GetWidth()
+    do
+        local getCount, oldMain, oldOff = C_Item.GetItemCount, mainEnchants, offEnchants
+        local stock = 5
+        C_Item.GetItemCount = function(item, bank, uses)
+            if item == 18262 and not bank and uses then return stock end
+        end
+        local function temp(id, left)
+            return {{hasEnchant = true, enchantType = 2, enchantID = id, timeLeft = left}}
+        end
+        local function changed()
+            event("WEAPON_ENCHANT_CHANGED"); event("WEAPON_ENCHANT_CHANGED"); ctx.advance(0.25)
+        end
+        mainEnchants, offID, offEnchants = temp(1643, 125), 202, {}
+        do
+            local oldInstance, oldInfo = IsInInstance, GetInstanceInfo
+            local kind = "party"
+            IsInInstance = function() return true, kind end
+            GetInstanceInfo = function() return "Hyjal" end
+            local function enter(reload)
+                local fire = U.entryEvents.scripts.OnEvent
+                fire(nil, "PLAYER_LEAVING_WORLD")
+                fire(nil, "PLAYER_ENTERING_WORLD", false, reload)
+                ctx.advance(0.4)
+            end
+            enter(false)
+            check(not U.entryPrompt, "no dungeon tracking prompt")
+            kind, canLead = "raid", false
+            enter(false)
+            check(not U.entryPrompt, "only the raid leader gets the prompt")
+            canLead, combat = true, true
+            enter(false)
+            check(not U.entryPrompt, "wait for combat to end")
+            combat = false
+            U.entryEvents.scripts.OnEvent(nil, "PLAYER_REGEN_ENABLED"); ctx.advance(0.4)
+            local prompt = U.entryPrompt
+            check(prompt:IsShown() and prompt.detail:GetText()=="Hyjal" and not U.active, "offer tracking before starting")
+            prompt.skip:Click(); enter(true)
+            check(not prompt:IsShown() and not U.active, "reload preserves the decline")
+            kind = "party"; enter(false)
+            kind = "raid"; enter(false)
+            check(prompt:IsShown(), "new visit offers tracking again")
+            canLead = false; prompt.start:Click()
+            check(not U.active, "leadership rechecked on accept")
+            canLead = true; enter(false); prompt.start:Click()
+            local id = U.id
+            enter(false)
+            check(U.active and U.id == id and not prompt:IsShown(), "start once and keep the live log")
+            IsInInstance, GetInstanceInfo = oldInstance, oldInfo
+        end
+        changed()
+        check(U.active and U.total == 0, "pre-existing coatings establish a baseline")
+        event("ENCOUNTER_START", 998, "Weapon test")
+        mainEnchants, offEnchants = temp(2506, 1800), temp(2506, 1800)
+        event("UNIT_SPELLCAST_SUCCEEDED", "player", "first-stone", 22756)
+        changed()
+        event("UNIT_SPELLCAST_SUCCEEDED", "raid1", "second-stone", 22756)
+        check(U.items[22756] == 2 and U.pull.total == 2, "dual wield, both cast orders, one per hand")
+        mainEnchants = temp(2506, 600); changed()
+        mainEnchants = temp(2506, 1800); changed()
+        check(U.items[22756] == 3, "timer refresh counts, decay does not")
+        mainEnchants = temp(2506, secret); changed()
+        stock = 4; event("BAG_UPDATE_DELAYED"); changed(); changed()
+        check(U.items[22756] == 4, "stack decrease confirms a refresh with hidden duration exactly once")
+        offEnchants = temp(2628, 1200)
+        event("WEAPON_ENCHANT_CHANGED"); event("PLAYER_EQUIPMENT_CHANGED", 17); ctx.advance(0.25)
+        check(U.total == 4, "equipping an already coated weapon is free")
+        offEnchants = {}; changed()
+        mainEnchants = temp(secret, secret); changed()
+        check(U.total == 4, "expiry and restricted reads are silent")
+        offEnchants = temp(2628, 1800)
+        event("WEAPON_ENCHANT_CHANGED"); event("ENCOUNTER_END", 998, "Weapon test", 1, 10, 1)
+        check(U.pulls[1].items[25122] == 1 and U.total == 5, "pending oil belongs to the ending pull")
+        mainEnchants = temp(1703, 1800); event("WEAPON_ENCHANT_CHANGED"); U:Stop()
+        check(U.items[16622] == 1 and not U.weaponTimer and not U.hands, "stop flushes weightstone and releases state")
+        C_Item.GetItemCount, mainEnchants, offEnchants, offID = getCount, oldMain, oldOff, nil
+    end
     R.frame.tabs.usage:Click(); R.frame.session:Click()
-    check(header(24799).icon:GetTexture() == 58932 and header(27869).icon:GetTexture() == 70520,
+    check(header(16666).icon:GetTexture()==62662 and slot(16666)==slot(27869)+1, "Demonic Rune next to Dark Rune")
+    check(R.frame.totalTitle:GetWidth()==36 and tonumber(R.frame.totalCount:GetText())==0, "drawn sum and separate total")
+    check(header(24799).icon:GetTexture() == "Interface\\Icons\\INV_Misc_Food_01" and header(27869).icon:GetTexture() == 70520,
         "cheese and Dark Rune always have columns, without spell lookup")
     check(R.frame:GetWidth() > originalWidth and not header(17537), "usage expands independently and omits unused secondary items")
     C_Item.GetItemIconByID = oldIcon
     check(R.view == "usage" and U.active and #U.rows == 3 and not R.buffs:IsShown()
         and packets[#packets][2] == "U|" .. U.id, "start creates one row per member and a group request")
     local officer = U.byGuid[units[2].guid]
+    do
+        local frame = R.frame
+        frame.history:GenerateMenu()
+        check(#frame.history.options == 2, "previous session appears in history")
+        frame.history.options[2].callback()
+        check(U.review and U.review.total == 6 and U.active and U.total == 0
+            and frame.session.caption:GetText() == "Back to live", "separate live and historical totals")
+        frame.pullMenu:GenerateMenu()
+        frame.pullMenu.options[2].callback()
+        check(U.review.selected.total == 5 and not U.selected and header(22756).count == 4,
+            "history exposes individual pulls and variant counts")
+        frame.session:Click()
+        check(U.active and not U.review and U.total == 0, "back to live cannot terminate recording")
+    end
     local prefix = "u|" .. U.id .. "|" .. officer.guid .. "|"
+    receive(prefix .. "s" .. officer.classID .. ":2"); ctx.advance(0.2)
+    check(officer.spec==2 and U.total==0, "private spec report is separate from totals")
+    receive(prefix .. "s99:1")
+    check(officer.spec==2, "invalid spec refused")
     local totalChat = #chat
     event("UNIT_AURA", "raid2"); ctx.advance(0.4)
     check(U.total == 0 and not next(officer.counts), "existing effects are baseline only")
@@ -455,10 +805,12 @@ do
     for _, spell in ipairs({16622,25122,25123,25121,25120,25119,25118,25117}) do
         check(header(spell) == header(16138) and header(spell) ~= header(22756), "coatings share a column except Elemental")
     end
-    local expected = {[1293740]=274273,[17626]=13510,[17627]=13511,[17628]=13512,[1250985]=250350,[1250986]=250351,
+    check(slot(23063)==slot(13241)+1 and header(1250941)==header(1250981) and not B.usageCategory[1250979]
+        and not B.usageCategory[1250985], "explosives next to sapper and updated elixir columns")
+    local expected = {[1293740]=274273,[17626]=13510,[17627]=13511,[17628]=13512,[11405]=9206,[1250986]=250351,
         [17537]=13453,[16138]=12404,[22756]=18262,[17038]=12820,[25804]=21151,[16329]=12460,[16322]=12450,
-        [17540]=13455,[17546]=13458,[17548]=13459,[17549]=13461,
-        [1251940]=250943,[1251932]=250937,[1251948]=250949,[27869]=20520,[13241]=10646}
+        [17540]=13455,[17546]=13458,[17543]=13457,
+        [1251940]=250943,[1251932]=250937,[1251948]=250949,[27869]=20520,[16666]=12662,[13241]=10646}
     local item, oldTooltip, oldCursor = nil, GameTooltip.SetItemByID, GetCursorPosition
     GameTooltip.SetItemByID = function(_, id) item = id end
     for spell, id in pairs(expected) do
@@ -522,7 +874,7 @@ do
     event("UNIT_SPELLCAST_SUCCEEDED", "player", "a", 1251940)
     event("UNIT_SPELLCAST_SUCCEEDED", "raid2", "b", 17531)
     ctx.advance(1)
-    check(#packets > previous and packets[#packets][2] == "u|" .. id .. "|" .. owner.guid .. "|1251940:1",
+    check(#packets > previous and packets[previous+1][2] == "u|" .. id .. "|" .. owner.guid .. "|1251940:1",
         "combat alone permits private usage totals")
     restricted = true; previous = #packets
     event("PLAYER_REGEN_ENABLED"); ctx.advance(1)
@@ -539,12 +891,12 @@ do
     event("ENCOUNTER_START", 321, "Aura boss", 1, 20)
     local p = U.pull
     combat = true; ctx.advance(2)
-    auras.raid2[#auras.raid2+1] = {spellId = 1250985, expirationTime = GetTime() + 200, duration = 200}
+    auras.raid2[#auras.raid2+1] = {spellId = 11405, expirationTime = GetTime() + 200, duration = 200}
     auras.raid2[#auras.raid2+1] = {spellId = 1250986, expirationTime = GetTime() + 200, duration = secret}
     event("UNIT_AURA", "raid2"); ctx.advance(4)
     event("ENCOUNTER_END", 321, "Aura boss", 1, 20, 1)
     combat = false; event("PLAYER_REGEN_ENABLED"); ctx.advance(1)
-    check(p.total == 1 and p.items[1250985] == 1 and U.total == 2, "only reliably timed buffs count towards a pull after combat")
+    check(p.total == 1 and p.items[11405] == 1 and U.total == 2, "only reliably timed buffs count towards a pull after combat")
     f.session:Click(); f.session:Click()
     local headerPacket = "u|" .. U.id .. "|" .. units[2].guid .. "|"
     event("UNIT_SPELLCAST_SUCCEEDED", "raid2", "before", 17531)
@@ -590,12 +942,12 @@ do
     ctx.advance(0.2)
     check(testPull.total == 7 and U.total == 11 and header(17038).count == 3 and header(1248420).count == 3
         and header(27869).count == 1, "combined raid totals ignore healing potions and world buffs, count runes and accept mixed older packets")
-    receive(headerPacket .. "1293740:1,1293741:2,1250985:2,1250986:1,16138:1,22756:2|888:" .. testPull.stamp)
+    receive(headerPacket .. "1293740:1,1293741:2,11405:2,1250986:1,16138:1,22756:2|888:" .. testPull.stamp)
     f.pullMenu:GenerateMenu(); f.pullMenu.options[2].callback()
     check(U.selected == testPull and R.rows[3].cells[slot(17038)]:GetText():find("3|r", 1, true)
         and R.rows[3].cells[slot(24799)]:GetText():find("3|r", 1, true) and R.rows[2].cells[slot(27869)]:GetText():find("1|r", 1, true),
         "Firewater, food and rune totals match each pull")
-    check(header(1293740).count == 3 and header(1250985).count == 2
+    check(header(1293740).count == 3 and header(11405).count == 2
         and header(1250986).count == 1 and header(16138).count == 1 and header(22756).count == 2, "grouped flasks and separate Elemental totals")
     receive(headerPacket .. "17629:1,16622:1,25122:4,17540:1,4941:2|888:" .. testPull.stamp)
     ctx.advance(0.2)
@@ -615,10 +967,20 @@ do
     header(24799).scripts.OnEnter(); header(24799).scripts.OnLeave()
     check(observed == 24799, "food uses a real observed buff instead of the cheese's use effect")
     GameTooltip.SetSpellByID = oldSpellTip
+    event("UNIT_SPELLCAST_SUCCEEDED","player","demonic",16666)
+    receive(headerPacket .. "16666:2|888:" .. testPull.stamp)
+    ctx.advance(0.3)
+    check(header(16666).count==3 and header(27869).count==1, "Demonic and Dark Runes count separately per pull")
+    receive(headerPacket .. "1250985:3,1250979:1,1250941:2,1250981:1,15239:1,4068:2,1317269:1,13241:1|888:" .. testPull.stamp)
+    event("UNIT_SPELLCAST_SUCCEEDED","player","dynamite",23063)
+    ctx.advance(0.3)
+    check(header(23063).count==5 and header(13241).count==1 and header(1250981).count==3
+        and not testPull.items[1250985] and not testPull.items[1250979], "mixed explosives, sapper, whale and retired elixirs")
     event("ENCOUNTER_END", 888, "Test", 1, 20, 1)
     f.pullMenu.options[1].callback()
     check(header(16138).count == 7 and header(1293740).count == 4, "whole-raid totals include other attempts")
     event("UNIT_SPELLCAST_SUCCEEDED", "player", "flurry", 16322)
+    event("UNIT_SPELLCAST_SUCCEEDED", "player", "might", 16329)
     for _, id in ipairs({17540,17546,17548,17549}) do event("UNIT_SPELLCAST_SUCCEEDED", "player", "potion" .. id, id) end
     for _, id in ipairs({16322,16329,25804}) do
         auras.raid2[#auras.raid2+1] = {spellId = id, expirationTime = GetTime() + 60}
@@ -627,7 +989,9 @@ do
     check(header(16322).count == 1 and U.byGuid[owner.guid].counts[16322] == 1 and not U.byGuid[officer.guid].counts[16322],
         "Juju Flurry counts the caster once even if targeted at another raider")
     check(header(16329).count == 1 and header(25804).count == 1 and header(17540).count == 4
-        and header(17546).count == 1 and header(17548).count == 1 and header(17549).count == 1, "rum, Juju and requested potions are tracked")
+        and header(17546).count == 1 and header(17548) == header(17549) and header(17548).count == 2
+        and U.byGuid[owner.guid].counts[16329] == 1 and not U.byGuid[officer.guid].counts[16329],
+        "targeted Might credits caster and Nature stays separate from grouped protection potions")
     f.session:Click()
     receive("U|" .. id, nil, "RAID")
     event("ENCOUNTER_START", 321, "Second boss", 1, 20)
@@ -640,6 +1004,251 @@ do
     receive("X|" .. id, nil, "RAID")
     R:SetView("checks")
     check(not f.itemTips[1]:IsShown() and not f.itemTips[1].line:IsShown() and not R.rows[1].cells[6]:IsShown(), "usage columns cleared on tab switch")
+    do
+        -- Reload the module with a serialized copy. No closures or shared
+        -- table references from the previous Lua session may be required.
+        local oldDB = CoolGuildToolsCharacterDB
+        CoolGuildToolsCharacterDB = {}
+        local function copy(value)
+            if type(value) ~= "table" then
+                assert(type(value) ~= "function" and type(value) ~= "userdata")
+                return value
+            end
+            local result = {}
+            for k, v in pairs(value) do result[k] = copy(v) end
+            return result
+        end
+        local function loadLog()
+            assert(loadfile("raid_teams/ForeverRaidTeams/RaidUsage.lua"))("ForeverRaidTeams", ctx.addon)
+            return ctx.addon.RaidUsage
+        end
+        local function fire(log, ...)
+            log.events.scripts.OnEvent(nil, ...)
+        end
+        local function reload(log, fresh)
+            local sent = #packets
+            log.lifecycle.scripts.OnEvent(nil, "PLAYER_LOGOUT")
+            check(#packets == sent, "reload never sends a stop packet")
+            local saved = copy(CoolGuildToolsCharacterDB)
+            log:Stop() -- discard old timers like the client does
+            CoolGuildToolsCharacterDB = saved
+            local nextLog = loadLog()
+            nextLog.lifecycle.scripts.OnEvent(nil, "PLAYER_ENTERING_WORLD", fresh == true, not fresh)
+            return nextLog
+        end
+        local log = loadLog()
+        log:Start()
+        local key, start = log.id, log.started
+        local peer = log.byGuid[units[2].guid]
+        receive("u|" .. key .. "|" .. peer.guid .. "|s" .. peer.classID .. ":3", nil, "WHISPER")
+        fire(log, "ENCOUNTER_START", 456, "Reload boss")
+        fire(log, "UNIT_SPELLCAST_SUCCEEDED", "player", "a", 17531)
+        fire(log, "ENCOUNTER_END", 456, "Reload boss", 1, 10, 0)
+        fire(log, "ENCOUNTER_START", 456, "Reload boss")
+        fire(log, "UNIT_SPELLCAST_SUCCEEDED", "player", "b", 17531)
+        -- Simulate pre-update totals where the same index meant a different item.
+        log.byGuid[owner.guid].totals = {[1]=99}
+        log.byGuid[owner.guid].counts[1250985] = 4
+        log.pull.rows[owner.guid].totals = {[1]=99}
+        log.selected, log.usedOnly = log.pulls[1], true
+        receive("u|" .. key .. "|" .. units[2].guid .. "|22756:2", nil, "WHISPER")
+        local savedUnits = units
+        units = {}
+        log = reload(log)
+        check(not log.active and log.total == 4 and log.error, "keep results while waiting for roster")
+        units = savedUnits
+        ctx.advance(1)
+        check(log.active and log.id == key and log.started == start and log.total == 4
+            and log.pull == log.pulls[2] and log.pull.attempt == 2 and log.selected == log.pulls[1]
+            and log.selected.result == "Wipe" and log.usedOnly, "continued session with selected and current pulls")
+        check(packets[#packets][2] == "U|" .. key, "renew original session")
+        check(log.byGuid[owner.guid].totals[B.usageCategory[17531]]==2 and not log.items[1250985]
+            and log.pull.rows[owner.guid].totals[B.usageCategory[17531]]==1, "restore uses spell IDs instead of old column positions")
+        receive("u|" .. key .. "|" .. units[2].guid .. "|22756:2", nil, "WHISPER")
+        fire(log, "UNIT_SPELLCAST_SUCCEEDED", "player", "c", 17531)
+        check(log.total == 5 and log.pull.total == 2 and log.items[17531] == 3, "replays do not duplicate counts")
+        fire(log, "ENCOUNTER_END", 456, "Reload boss", 1, 10, 1)
+        log:Stop()
+        log = reload(log)
+        check(not log.active and log.ended and log.total == 5 and log.pulls[2].result == "Kill", "ended log stays ended")
+        log:Start()
+        log = reload(log, true)
+        check(not log.active and log.ended, "ordinary login does not restart a raid")
+        check(#log:History() == 1 and log:History()[1].total == 5, "archived log survives login")
+        log:Review(log:History()[1])
+        local foundSpec = false
+        for _, row in ipairs(log.review.rows) do
+            if row.display == peer.display and row.spec == 3 then foundSpec = true end
+        end
+        check(foundSpec, "reported spec survives reload and archived review")
+        check(log.review.pulls[2].result == "Kill" and log.review.items[17531] == 3,
+            "archived pull results and player totals survive serialization")
+        log:Review(nil)
+        log:Start()
+        fire(log, "ENCOUNTER_START", 123, "Interrupted boss")
+        units = {savedUnits[1], {guid = "Player-1-0000FFFF", name = "Other", realm = "Realm", online = true}}
+        log = reload(log); ctx.advance(31)
+        check(not log.active and log.ended and not log.error and log.pulls[1].result == "Interrupted",
+            "an unrelated group cannot inherit the prior session")
+        units = savedUnits
+        for i = 1, 12 do
+            log:Start()
+            fire(log, "UNIT_SPELLCAST_SUCCEEDED", "player", "stone", 16138)
+            log:Stop()
+        end
+        check(#log:History() == 10, "history is bounded")
+        receive("U|" .. id, nil, "RAID")
+        fire(log, "UNIT_SPELLCAST_SUCCEEDED", "player", "first", 17531)
+        log = reload(log)
+        fire(log, "UNIT_SPELLCAST_SUCCEEDED", "player", "second", 17531)
+        ctx.advance(1)
+        check(packets[#packets][2] == "u|" .. id .. "|" .. owner.guid .. "|17531:2", "member resumes cumulative replies")
+        log:Stop()
+        CoolGuildToolsCharacterDB, ctx.addon.RaidUsage = oldDB, U
+    end
+    do
+        local oldPlayer, visible = auras.player, units[2].visible
+        units[2].visible = false
+        auras.player = {{spellId=17538, expirationTime=GetTime()+500}}
+        R:SetView("usage"); U:Start()
+        local start = #packets
+        ctx.advance(3.2)
+        check(#packets > start and packets[#packets][2]=="U|"..U.id, "missed enrollment is retried promptly")
+        local packet = "u|"..U.id.."|"..units[2].guid.."|17531:3,17538:2"
+        receive(packet); receive(packet); ctx.advance(0.2)
+        check(U.total==5 and R.frame.summary:GetText():find("1/2 reporting",1,true),
+            "out-of-range member supplies cumulative totals once")
+        ctx.advance(90)
+        check(R.frame.summary:GetText():find("0/2 reporting",1,true), "stale report distinct from current coverage")
+        receive(packet); ctx.advance(0.2)
+        check(U.total==5 and R.frame.summary:GetText():find("1/2 reporting",1,true),"heartbeat restores coverage without extra uses")
+        U:Stop()
+        local originalSend = R.SendAddon
+        local attempts, delivered = 0, {}
+        R.SendAddon = function(msg,channel,target)
+            attempts=attempts+1
+            check(channel=="WHISPER" and target=="Officer-Realm" and #msg<=250,"private bounded self-report")
+            if attempts==1 then return false end
+            delivered[#delivered+1]=msg
+            return true
+        end
+        receive("U|"..id,nil,"RAID")
+        ctx.advance(0.6)
+        check(attempts==1 and #delivered==0,"simulate refused first send")
+        ctx.advance(2.1)
+        check(delivered[1]=="u|"..id.."|"..owner.guid.."|","retry acknowledges even zero uses without counting baseline")
+        check(#delivered==2 and delivered[2]:match("|s%d+:[123]$"),"spec follows a successful report")
+        combat=true
+        event("ENCOUNTER_START", 654, "Remote")
+        ctx.advance(0.5)
+        local at=GetTime()
+        event("UNIT_SPELLCAST_SUCCEEDED","player","elixir",17539)
+        auras.player[2]={spellId=17539,expirationTime=at+300,duration=300}
+        auras.player[3]={spellId=17546,expirationTime=at+120,duration=120}
+        auras.player[4]={spellId=15852,expirationTime=at+600,duration=600}
+        event("UNIT_AURA","player"); ctx.advance(0.25)
+        event("UNIT_SPELLCAST_SUCCEEDED","player","potion",17546)
+        ctx.advance(1)
+        local pull=delivered[#delivered]
+        check(pull:find("|654:",1,true) and pull:find("17539:1",1,true) and pull:find("17546:1",1,true)
+            and pull:find("15852:1",1,true) and not pull:find("17538:",1,true),"readable combat buffs and casts pair in both orders")
+        local sent=#delivered
+        restricted=true
+        event("UNIT_SPELLCAST_SUCCEEDED","player",secret,17531)
+        event("UNIT_SPELLCAST_SUCCEEDED","player","locked",17531)
+        event("UNIT_SPELLCAST_SUCCEEDED","player","hidden",secret)
+        event("ENCOUNTER_END",654,"Remote",1,20,1); ctx.advance(4)
+        check(#delivered==sent,"hold private totals during restrictions")
+        restricted,combat=false,false
+        ctx.advance(5)
+        check(delivered[#delivered]:find("17531:1",1,true) and delivered[#delivered]:find("|654:",1,true),
+            "retry delivers saved pull even without an unlock event")
+        receive("U|"..id,nil,"RAID"); ctx.advance(1)
+        check(delivered[#delivered]:find("|654:",1,true),"next request recovers a silently dropped pull")
+        event("ENCOUNTER_START",655,"Second")
+        event("UNIT_SPELLCAST_SUCCEEDED","player","new",17531)
+        ctx.advance(1)
+        sent=#delivered
+        receive("U|"..id,nil,"RAID"); ctx.advance(1)
+        check(#delivered==sent+2 and delivered[sent+1]:find("17531:2",1,true)
+            and delivered[sent+2]:find("17531:1|655:",1,true),"resend the active pull separately from cumulative totals")
+        local firstUse = C:CooldownTime()
+        restricted=true
+        event("UNIT_SPELLCAST_SUCCEEDED","player","weak",1251938)
+        ctx.advance(4)
+        event("UNIT_SPELLCAST_SUCCEEDED","player","weak2",1251938)
+        event("UNIT_SPELLCAST_SUCCEEDED","player","weak2",1251938)
+        restricted=false
+        event("PLAYER_REGEN_ENABLED")
+        ctx.advance(1)
+        local notices={}
+        for _, line in ipairs(delivered) do if line:find("|w1251938:",1,true) then notices[#notices+1]=line end end
+        local prefix = "u|"..id.."|"..owner.guid.."|w1251938:"
+        check(#notices==2 and notices[1]==prefix..firstUse and notices[2]==prefix..(firstUse+4),
+            "two uses during restrictions are reported distinctly after unlock")
+        event("ENCOUNTER_END",655,"Second",1,20,1)
+        ctx.advance(1)
+        receive("X|"..id,nil,"RAID")
+        sent=#delivered; ctx.advance(35)
+        check(#delivered==sent and not next(U.events.events),"stop cancels every retry")
+        R.SendAddon, auras.player, units[2].visible = originalSend, oldPlayer, visible
+        R:SetView("checks")
+    end
+    do
+        local original, tips, old = C_ChatInfo.SendChatMessage, {}, auras.raid2
+        C_ChatInfo.SendChatMessage=function(line,channel,_,target)
+            tips[#tips+1]={line,channel,target}
+        end
+        auras.raid2={buff(1250984)}
+        U:Start()
+        local prefix = "u|" .. U.id .. "|" .. units[2].guid .. "|w"
+        event("UNIT_AURA","raid2")
+        event("UNIT_SPELLCAST_SUCCEEDED","player","self",1251938)
+        event("UNIT_SPELLCAST_SUCCEEDED","raid2","hidden",secret)
+        receive(prefix.."17531"); receive(prefix.."999999")
+        receive(prefix.."11334","Guest Friend-Other")
+        ctx.advance(2)
+        check(#tips==0 and U.total==0,"baseline, self, hidden, mismatched and unknown uses are silent")
+        combat, restricted = true, true
+        event("UNIT_SPELLCAST_SUCCEEDED","raid2","weak",1251938)
+        ctx.advance(2)
+        check(#tips==0,"combat and chat restrictions hold tips")
+        combat, restricted = false, false
+        event("PLAYER_REGEN_ENABLED")
+        receive(prefix.."1251938")
+        ctx.advance(2)
+        check(#tips==1 and tips[1][2]=="WHISPER" and tips[1][3]=="Officer-Realm"
+            and tips[1][1]:find("Superior Frenzy Potion",1,true) and tips[1][1]:find("Major Frenzy Potion",1,true)
+            and U.total==0,"one targeted upgrade for local cast and self-report without inflating usage")
+        receive(prefix.."1251936")
+        auras.raid2[2]=buff(11334)
+        event("UNIT_AURA","raid2"); ctx.advance(3)
+        check(#tips==3 and tips[3][1]:find("Mongoose",1,true),"same upgrade family and different buffs each get a whisper within a minute")
+        combat=true
+        local at=C:CooldownTime()
+        event("UNIT_SPELLCAST_SUCCEEDED","raid2","again",1251938)
+        event("UNIT_SPELLCAST_SUCCEEDED","raid2","again",1251938)
+        ctx.advance(4)
+        event("UNIT_SPELLCAST_SUCCEEDED","raid2","again2",1251938)
+        ctx.advance(5)
+        check(#tips==3,"both uses wait for combat to end")
+        combat=false; event("PLAYER_REGEN_ENABLED")
+        receive(prefix.."1251938:"..at); receive(prefix.."1251938:"..at)
+        receive(prefix.."1251938:"..(at+4))
+        ctx.advance(3)
+        check(#tips==5,"two distinct casts get two whispers despite delayed and repeated reports")
+        event("UNIT_SPELLCAST_SUCCEEDED","raid2","agi",11334)
+        auras.raid2[2]=buff(11334)
+        event("UNIT_AURA","raid2"); receive(prefix.."11334:"..C:CooldownTime())
+        ctx.advance(3)
+        check(#tips==6,"cast, refreshed aura and private report produce one additional whisper")
+        receive(prefix.."11903"); units[2].online=false; ctx.advance(2); units[2].online=true
+        canLead=false; receive(prefix.."7233"); ctx.advance(2); canLead=true
+        check(#tips==6,"offline target and non-leader stay silent")
+        receive(prefix.."7233"); U:Stop(); ctx.advance(2)
+        check(#tips==6,"ending tracking cancels queued tips")
+        auras.raid2, C_ChatInfo.SendChatMessage = old, original
+    end
 end
 canLead = false; R:RefreshControls(); R.ready:Click(); R.pull:Click()
 check(ready == 1 and pull == 10 and not R.ready:IsEnabled(), "loss of leadership disables controls and blocks actions")
@@ -741,9 +1350,18 @@ do
     check(#packets == before + 1 and packets[#packets][3] == "WHISPER" and packets[#packets][4] == "Officer-Realm",
         "instance member responds privately to the current leader")
     R:Receive("CGTRaid1", "U|" .. request, "INSTANCE_CHAT", "Officer-Realm")
+    local function selfReport()
+        for i = #packets, before + 1, -1 do
+            local packet = packets[i]
+            if packet[2]:sub(1, 2) == "u|" and packet[4] == "Officer-Realm" and not packet[2]:match("|s%d+:%d$") then return packet[2] end
+        end
+    end
     event("UNIT_SPELLCAST_SUCCEEDED", "player", "self-potion", 17531); ctx.advance(1)
-    check(packets[#packets][2] == "u|" .. request .. "|" .. owner.guid .. "|17531:1"
-        and packets[#packets][4] == "Officer-Realm", "instance members share usage with their party leader")
+    check(selfReport() == "u|" .. request .. "|" .. owner.guid .. "|17531:1", "instance members share usage with their party leader")
+    mainEnchants = {{hasEnchant = true, enchantType = 2, enchantID = 2506, timeLeft = 1800}}
+    event("WEAPON_ENCHANT_CHANGED"); ctx.advance(1)
+    check(selfReport():find("22756:1", 1, true),
+        "party responder privately reports a stone without a cast")
     R:Receive("CGTRaid1", "X|" .. request, "INSTANCE_CHAT", "Officer-Realm")
     check(not next(U.events.events), "instance log stop releases responder events")
     IsInGroup, LE_PARTY_CATEGORY_INSTANCE, UnitIsGroupLeader = oldGroup, oldCategory, oldLeader
@@ -907,5 +1525,6 @@ raid = true; C.me, C.db, C.guild = nil, nil, nil; R:RefreshControls()
 check(R:CanAct() and R.ready:IsEnabled(), "unguilded raid assistants retain the supported leader-tool permissions")
 UnitIsGroupAssistant = oldAssistant; C.me, C.db, C.guild = guildMember, guildDB, guildID; canLead = true
 R:Close()
+ctx.addon.ReadyCheck:Close()
 for _, frame in ipairs(ctx.frames) do check(not frame.scripts.OnUpdate, "the redesign adds no per-frame polling") end
 print(("PASS raid schedules/leader remote: %d checks"):format(checks))

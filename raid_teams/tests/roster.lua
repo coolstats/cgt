@@ -248,10 +248,53 @@ R:Refresh()
 check(R.stateEvents.events.ADDON_RESTRICTION_STATE_CHANGED and R.stateEvents.events.GUILD_ROSTER_UPDATE,
     "visible roster listens for restriction and data availability changes")
 lockdown = true; R:Refresh()
-check(R.roleHeader:IsShown() and widget.name == nil and widget.unset:GetText() == "?" and row.Class.point[4] == 146 and widget.team:GetText() == "" and not widget.prof:IsShown(),
-    "chat lockdown keeps column geometry stable and shows an honest unknown without reading protected identities")
+check(R.roleHeader:IsShown() and widget.name == nil and widget.guid == nil and row.Class.point[4] == 146
+    and widget.icon:IsShown() and widget.icon.atlas == "roleicon-tiny-healer" and widget.prof:IsShown()
+    and widget.prof.icons[1]:IsShown() and widget.prof.icons[2]:IsShown(),
+    "chat lockdown alone still displays readable rows with no edit targets")
+check(R:Status() == "chat paused / 2 of 2 roster rows readable", "diagnostic separates chat and roster visibility")
+local oldMenu = lastMenu
+widget.role.scripts.OnClick(); widget.prof.scripts.OnClick()
+check(lastMenu == oldMenu and not widget.name, "locked metadata cannot open an editor")
+row:Init({name=raider.name, guid=secret})
+check(widget.name == nil and widget.team:GetText() == "|cffFF7777H|r" and widget.prof.ids[1] == 171
+    and widget.icon.atlas == "roleicon-tiny-healer", "readable name alone repaints a recycled row during lockdown")
+row:Init({name=secret, guid=officer.guid})
+check(widget.name == nil and widget.guid == nil and widget.team:GetText() == "-" and widget.prof.ids[1] == 333
+    and widget.icon.atlas == "roleicon-tiny-healer", "readable GUID can identify a cached member without a name")
+row:Init({name=secret, guid=secret})
+check(widget.unset:GetText() == "?" and not widget.icon:IsShown() and not widget.prof:IsShown()
+    and widget.team:GetText() == "" and row.Class:GetAlpha() == 1, "unreadable rows never inherit the old identity")
+row:Init(secret)
+check(R:Status() == "chat paused / 1 of 2 roster rows readable", "secret table is not indexed or counted as readable")
+row.NameFrame.Name = row.NameFrame:CreateFontString()
+row.NameFrame.Name:SetText(raider.name)
+R:Refresh()
+check(widget.name == nil and widget.prof.ids[1] == 171 and widget.team:GetText() == "|cffFF7777H|r",
+    "an independently readable matching label paints the correct badges without enabling edits")
+row.NameFrame.Name:SetText(secret)
+secondRow:Init(secret)
+R:Refresh()
+local directory, fallback = R:LocalDirectory()
+check(directory == C.ordered and fallback and not widget.prof:IsShown(), "fully hidden native roster selects a separate saved directory")
+local originalRoster = GetGuildRosterInfo
+GetGuildRosterInfo = function() return secret end
+C:RefreshGuild()
+check(C.ordered == directory and not C.me and not C:CanEdit() and C:RoleFor(raider.name) == 2,
+    "blocked guild reads retain saved badges without retaining edit rights")
+GetGuildRosterInfo = originalRoster
+C:RefreshGuild()
+check(C.me and C:CanEdit(), "a fresh readable guild roster restores permissions")
+secondRow:Init({name=officer.name})
+row.NameFrame.Name = nil
+local originalInfo = row.GetMemberInfo
+row.GetMemberInfo = function() error("unavailable") end
+R:Refresh()
+check(widget.unset:GetText() == "?" and not widget.prof:IsShown(), "guard a failing native getter")
+row.GetMemberInfo = originalInfo
+row.info = {name=officer.name, guid=officer.guid}
 R.stateEvents.scripts.OnEvent(R.stateEvents, "PLAYER_REGEN_ENABLED")
-check(widget.unset:GetText() == "?", "combat ending does not assume chat restrictions have already lifted")
+check(widget.name == nil and widget.icon:IsShown(), "combat ending alone keeps readable data read-only")
 lockdown = false
 R.stateEvents.scripts.OnEvent(R.stateEvents, "ADDON_RESTRICTION_STATE_CHANGED", 5, 0)
 ctx.advance(0)
@@ -261,7 +304,7 @@ check(widget.name == officer.name and widget.icon.atlas == "roleicon-tiny-healer
 -- The activation notification is dispatched before enforcement starts.
 R.stateEvents.scripts.OnEvent(R.stateEvents, "ADDON_RESTRICTION_STATE_CHANGED", 5, 1)
 lockdown = true; ctx.advance(0)
-check(widget.name == nil and not widget.prof:IsShown(), "deferred state refresh observes restrictions activated after event dispatch")
+check(widget.name == nil and widget.prof:IsShown(), "deferred state refresh switches readable rows to read-only after event dispatch")
 lockdown = false; row.info = {name = secret}
 R.stateEvents.scripts.OnEvent(R.stateEvents, "ADDON_RESTRICTION_STATE_CHANGED", 5, 0)
 ctx.advance(0)
@@ -288,7 +331,7 @@ local realRecords, reads = C.db.records, 0
 C.db.records = setmetatable({}, {__index = function(_, key) reads = reads + 1; return realRecords[key] end})
 C.indexClock = nil
 for i = 1, 1000 do C:RoleFor("Sleeper"); C:TeamsFor("Sleeper") end
-check(reads == 88, "role/membership lookups build one index of 80 slots and four names instead of rescanning every lookup")
+check(reads == 108, "role/membership lookups index active and bench slots once instead of rescanning every lookup")
 C.db.records = realRecords; C.indexClock = nil
 local actions = description(); R:AppendMenu(actions, C.me.name)
 check(#actions.items == 3 and menuItem(actions, "Whisper") and menuItem(actions, "Raid role")

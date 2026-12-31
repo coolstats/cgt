@@ -11,7 +11,9 @@ local function nativeParked()
     return GuildLookupNativeAPI and GuildLookupNativeAPI.IsNativeParked and GuildLookupNativeAPI.IsNativeParked()
 end
 local function restricted()
-    return C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()
+    if not C_ChatInfo or not C_ChatInfo.InChatMessagingLockdown then return false end
+    local locked = C_ChatInfo.InChatMessagingLockdown()
+    return not safe(locked) or locked ~= false
 end
 function R:Whisper(name, draft)
     if restricted() or not safe(name) then return false end
@@ -180,12 +182,13 @@ function R:Clear(row)
         row.Class:SetAlpha(1)
     end
 end
-function R:Fill(row, name, cachedRole, cachedProfession)
+function R:Fill(row, name, cachedRole, cachedProfession, readOnly)
     local w = self:Widget(row)
-    w.name = name
     local member = C:Resolve(name)
-    w.guid = member and member.guid
-    local editable = member and M.CanSetRole(C.me, member.guid)
+    w.name, w.guid = nil, nil
+    if not readOnly then w.name, w.guid = name, member and member.guid end
+    w.role:EnableMouse(not readOnly); w.prof:EnableMouse(not readOnly)
+    local editable = not readOnly and member and M.CanSetRole(C.me, member.guid)
     local red, green = editable and 0.4 or 0.53, editable and 0.87 or 0.53
     w.unset:SetTextColor(red, green, 0.53)
     w.prof.empty:SetTextColor(red, green, 0.53)
@@ -226,8 +229,9 @@ end
 function R:Context()
     local list = self.list
     local guild = C_Club.GetGuildClubId()
-    return list and list.expandedDisplay and guild ~= nil
-        and list:GetSelectedClubId() == guild and not list:IsDisplayingProfessions()
+    local selected = list and list:GetSelectedClubId()
+    return list and list.expandedDisplay and safe(guild) and guild ~= nil
+        and safe(selected) and selected == guild and not list:IsDisplayingProfessions()
         and not list.extraGuildColumnIndex
 end
 function R:Eligible() return self:Context() and self.list:IsVisible() end
@@ -242,28 +246,43 @@ function R:Unavailable(row, w)
     self.unavailable = true
     w.name, w.guid, w.roleValue, w.asset = nil, nil, nil, nil
     w.team:SetText("")
+    w.role:EnableMouse(false); w.prof:EnableMouse(false)
     w.icon:Hide(); w.spec:Hide(); w.prof:Hide(); w.unset:SetText("?"); w.unset:Show()
     w.role:Show(); w.frame:Show()
     row.Class:SetAlpha(1)
+end
+local function rowIdentity(row)
+    local ok, member = pcall(row.GetMemberInfo, row)
+    if ok and safe(member) and type(member) == "table" and (not canaccesstable or canaccesstable(member)) then
+        local name, guid = member.name, member.guid
+        if not safe(guid) or type(guid) ~= "string" or guid == "" then guid = nil end
+        if safe(name) and type(name) == "string" and name ~= "" then return name, guid, restricted() end
+        local known = guid and C:ResolveGuid(guid)
+        if known then return known.name, guid, true end
+    end
+    -- Use only an independently readable, exact guild name. Never infer
+    -- identity from the scroll position or the last occupant of this row.
+    local label = row.NameFrame and row.NameFrame.Name
+    if label and label.GetText then
+        local readable, text = pcall(label.GetText, label)
+        if readable and safe(text) and type(text) == "string" then
+            local known = C:Resolve(text)
+            if known then return known.name, known.guid, true end
+        end
+    end
 end
 function R:Row(row)
     if nativeParked() then self:Clear(row); return end
     if not self:Context() or not row.GetMemberInfo or not row.Class then self:Clear(row); return end
     local w = self:Widget(row)
     self:LayoutRow(row, w)
-    if not C.db or restricted() then self:Unavailable(row, w); return end
-    local member = row:GetMemberInfo()
-    if not safe(member) or (type(member) == "table" and canaccesstable and not canaccesstable(member)) then
-        self:Unavailable(row, w); return
-    end
-    if type(member) ~= "table" then self.unavailable = true; w.name, w.guid = nil, nil; w.frame:Hide(); return end
-    local name = member.name
-    if not safe(name) or type(name) ~= "string" then self:Unavailable(row, w); return end
-    local guid = member.guid
-    local cached = safe(guid) and type(guid) == "string" and C.db.roles[guid]
-    local profession = safe(guid) and type(guid) == "string" and C.db.professions[guid]
-    self:Fill(row, name, cached and cached[3], profession)
-    w.guid = safe(guid) and type(guid) == "string" and guid or nil
+    if not C.db then self:Unavailable(row, w); return end
+    local name, guid, readOnly = rowIdentity(row)
+    if not name then self:Unavailable(row, w); return end
+    local cached = guid and C.db.roles[guid]
+    local profession = guid and C.db.professions[guid]
+    self:Fill(row, name, cached and cached[3], profession, readOnly)
+    if not readOnly and guid then w.guid = guid end
     local class, spec = C:SpecFor(name)
     local asset = M.SpecIcon(class, spec)
     if asset ~= w.asset then
@@ -271,6 +290,73 @@ function R:Row(row)
         if asset then w.spec:SetTexture(asset); w.spec:SetTexCoord(0, 1, 0, 1) end
         w.spec:SetShown(asset ~= nil)
         row.Class:SetAlpha(asset and 0 or 1)
+    end
+end
+function R:ReadableRows()
+    local total, matched = 0, 0
+    self.list.ScrollBox:ForEachFrame(function(row)
+        local w = self.widgets[row]
+        total = total + 1
+        if w and w.frame:IsShown() and w.roleValue ~= nil then matched = matched + 1 end
+    end)
+    return matched, total
+end
+function R:Status()
+    if not self:Eligible() then return "roster closed" end
+    if not C.db then return "waiting for guild data" end
+    local matched, total = self:ReadableRows()
+    return ("%s / %d of %d roster rows readable"):format(restricted() and "chat paused" or "chat available", matched, total)
+end
+function R:LocalDirectory()
+    if not self:Eligible() or not C.db or #C.ordered == 0 or nativeParked() then return end
+    local kind = IsInInstance and select(2, IsInInstance())
+    if not restricted() and not (safe(kind) and (kind == "pvp" or kind == "arena")) then return end
+    local matched, total = self:ReadableRows()
+    return C.ordered, matched == 0 and (total > 0 or restricted())
+end
+-- Compute keys once per visible result set. Never attach sort fields to
+-- Blizzard's member records or reorder the underlying guild provider.
+local function sortValue(column, name)
+    if column == "role" then
+        local role = C:RoleFor(name)
+        if role > 0 then return role end
+    elseif column == "profession" then
+        local r = C:ProfessionFor(name)
+        if not r then return end
+        local first, second = M.ProfessionOrder(r)
+        local a, b = M.professionByID[r[first]], M.professionByID[r[second]]
+        if a then return b and (a.name .. "/" .. b.name) or a.name end
+    else
+        local tags, teams = C:TeamsFor(name)
+        if tags ~= "" then return tags .. " " .. teams:lower() end
+    end
+end
+function R:SortMembers(members)
+    local column, reverse = self.sortColumn, self.reverseSort
+    local keys, labels = {}, {}
+    for _, m in ipairs(members) do
+        local name = m.name or ""
+        keys[m] = sortValue(column, name)
+        labels[m] = name:lower()
+    end
+    table.sort(members, function(a, b)
+        local x, y = keys[a], keys[b]
+        if x == y then return labels[a] < labels[b] end
+        if x == nil then return false end
+        if y == nil then return true end
+        if reverse then return x > y end
+        return x < y
+    end)
+end
+function R:SetSort(column)
+    self.reverseSort = column ~= nil and self.sortColumn == column and not self.reverseSort
+    self.sortColumn = column
+    for key, header in pairs(self.sortHeaders) do
+        local active = column == key
+        for i, line in ipairs(header.arrow) do
+            line:SetShown(active)
+            if active then line:SetWidth(self.reverseSort and i * 2 or (4 - i) * 2) end
+        end
     end
 end
 function R:Headers()
@@ -336,31 +422,43 @@ end
 function R:Install()
     if self.list or not CommunitiesFrame or not CommunitiesFrame.MemberList then return end
     self.list = CommunitiesFrame.MemberList
-    self.roleHeader = CreateFrame("Button", nil, self.list, "ColumnDisplayButtonNoScriptsTemplate")
-    self.roleHeader:SetWidth(44); self.roleHeader:SetText("Role"); self.roleHeader:EnableMouse(false)
-    local function centeredHeader(title, width)
+    self.sortHeaders = {}
+    local function sortableHeader(key, title, width, hint)
         local header = CreateFrame("Button", nil, self.list, "ColumnDisplayButtonNoScriptsTemplate")
+        self.sortHeaders[key] = header
         header:SetWidth(width); header:SetText(title)
         local label = header:GetFontString()
         label:ClearAllPoints()
         label:SetPoint("LEFT", header, "LEFT", 4, 0)
         label:SetPoint("RIGHT", header, "RIGHT", -4, 0)
         label:SetJustifyH("CENTER")
+        header.arrow = {}
+        for i = 1, 3 do
+            local line = header:CreateTexture(nil, "OVERLAY")
+            line:SetColorTexture(1, 0.8, 0.25, 1)
+            line:SetPoint("BOTTOM", header, "BOTTOM", 0, i + 1)
+            line:SetHeight(1); line:Hide()
+            header.arrow[i] = line
+        end
+        header:EnableMouse(true)
+        header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        header:SetScript("OnClick", function(_, button)
+            if not self:Eligible() or not addon.Results then return end
+            if button == "RightButton" then addon.Results:SortBy(nil)
+            else addon.Results:SortBy(key) end
+        end)
+        header:SetScript("OnEnter", function()
+            GameTooltip:SetOwner(header, "ANCHOR_TOP")
+            GameTooltip:AddLine(hint)
+            GameTooltip:AddLine("Click to sort or reverse. Right-click to clear.", 1, 1, 1)
+            GameTooltip:Show()
+        end)
+        header:SetScript("OnLeave", function() GameTooltip:Hide() end)
         return header
     end
-    self.professionHeader = centeredHeader("Prof.", 52)
-    self.teamHeader = centeredHeader("Team", TEAM_WIDTH + 2)
-    self.teamHeader:SetScript("OnEnter", function()
-        GameTooltip:SetOwner(self.teamHeader, "ANCHOR_TOP"); GameTooltip:AddLine("Raid teams")
-        GameTooltip:AddLine("Hover a role for full team names. Search 'no team' to find unassigned members.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    self.teamHeader:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    self.professionHeader:SetScript("OnEnter", function()
-        GameTooltip:SetOwner(self.professionHeader, "ANCHOR_TOP"); GameTooltip:AddLine("Primary professions")
-        GameTooltip:AddLine("Hover for profession names and skills; click to edit when permitted.", 1, 1, 1); GameTooltip:Show()
-    end)
-    self.professionHeader:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    self.roleHeader = sortableHeader("role", "Role", 44, "Tank, healer, DPS")
+    self.professionHeader = sortableHeader("profession", "Prof.", 52, "Primary professions in icon order")
+    self.teamHeader = sortableHeader("team", "Team", TEAM_WIDTH + 2, "Raid teams by initial")
     if self.list.ColumnDisplay.LayoutColumns then
         hooksecurefunc(self.list.ColumnDisplay, "LayoutColumns", function() self:Headers() end)
     end
@@ -399,14 +497,14 @@ ForeverRaidRosterAPI = {
     RefreshNative = function() R:Refresh() end,
     IsTeamsOpen = function() return (addon.UI and addon.UI.active == true)
         or (addon.Professions and addon.Professions.active == true)
-        or (addon.Statistics and addon.Statistics.active == true) end,
+        or (addon.Armory and addon.Armory.active == true) end,
     Professions = function(name) return M.ProfessionText(C:ProfessionFor(name)) end,
     Role = function(name) return C:RoleFor(name) end,
     Teams = function(name) if C.db then return C:TeamsFor(name) end end,
     Menu = function(owner, name) R:Menu(owner, name) end,
-    DecorateResult = function(row, name)
-        if restricted() then R:Clear(row); return end
-        local w = R:Fill(row, name)
+    DecorateResult = function(row, name, localView)
+        if not localView and restricted() then R:Clear(row); return end
+        local w = R:Fill(row, name, nil, nil, localView)
         local x = 4 + 40 + 42 + 50 + TEAM_WIDTH + 45
         for i = 3, 6 do
             row.cells[i]:ClearAllPoints(); row.cells[i]:SetPoint("LEFT", x, 0)

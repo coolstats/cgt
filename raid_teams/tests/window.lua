@@ -163,6 +163,18 @@ for _, key in ipairs({"MemberCount", "WatermarkFrame", "ColumnDisplay", "ScrollB
 list.ShowOfflineButton = CreateFrame("CheckButton", nil, list, "UICheckButtonTemplate")
 list.ShowOfflineButton.Text:SetText("Show Offline Members")
 list.invitations, list.expandedDisplay = {}, false
+local headers = {}
+for i = 1, 2 do
+    headers[i] = CreateFrame("Button", nil, list.ColumnDisplay)
+    headers[i]:SetID(i)
+end
+list.ColumnDisplay.columnHeaders = {}
+function list.ColumnDisplay.columnHeaders:EnumerateActive()
+    local i = 0
+    return function() i = i + 1; return headers[i] end
+end
+function list:SortByColumnIndex(index, keepDirection) self.activeColumnSortIndex = index end
+assert(loadstring(members:match("function CommunitiesMemberListColumnDisplay_OnClick%b().-\nend")))()
 function list:GetCommunitiesFrame() return cf end
 function list:GetSelectedClubId() return cf:GetSelectedClubId() end
 function list:GetSelectedClubInfo() return cf:GetSelectedClubInfo() end
@@ -201,6 +213,8 @@ local function loadRosters()
     assert(loadfile("raid_teams/ForeverRaidTeams/Roster.lua"))("ForeverRaidTeams", ctx.addon)
     assert(loadfile("raid_teams/ForeverRaidTeams/Professions.lua"))("ForeverRaidTeams", ctx.addon)
     assert(loadfile("raid_teams/ForeverRaidTeams/Statistics.lua"))("ForeverRaidTeams", ctx.addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/Armory.lua"))("ForeverRaidTeams", ctx.addon)
+    assert(loadfile("raid_teams/ForeverRaidTeams/ArmoryView.lua"))("ForeverRaidTeams", ctx.addon)
     assert(loadfile("raid_teams/ForeverRaidTeams/Onboarding.lua"))("ForeverRaidTeams", ctx.addon)
 end
 local manifestFile = assert(io.open("raid_teams/ForeverRaidTeams/ForeverRaidTeams.toc", "rb"))
@@ -213,8 +227,9 @@ for path in manifest:gmatch("([^\r\n]+)") do
     end
 end
 check(manifest:find("Recipes.lua", 1, true) < manifest:find("Professions.lua", 1, true), "recipe directory loads before professions")
-check(#modules == 25 and seen["RaidCooldowns.lua"] and seen["Recipes.lua"] and seen["RaidUsage.lua"] and seen["Attendance.lua"] and seen["Onboarding.lua"] and seen["Statistics.lua"] and seen["Assistants.lua"] and seen["Groups.lua"] and seen["Search.lua"] and seen["Native.lua"] and seen["GuildLookup.lua"]
-    and seen["Professions.lua"] and seen["AutoProfessions.lua"] and seen["Cooldowns.lua"]
+check(#modules == 31 and seen["Armory.lua"] and seen["ArmoryView.lua"]
+    and seen["Commands.lua"] and seen["RaidCooldownBar.lua"] and seen["ReadyCheck.lua"] and seen["RaidCooldowns.lua"] and seen["Recipes.lua"] and seen["RaidUsage.lua"] and seen["Attendance.lua"] and seen["Onboarding.lua"] and seen["Statistics.lua"] and seen["Assistants.lua"] and seen["Groups.lua"] and seen["Search.lua"] and seen["Native.lua"] and seen["GuildLookup.lua"]
+    and seen["Professions.lua"] and seen["AutoProfessions.lua"] and seen["AutoRecipes.lua"] and seen["Cooldowns.lua"]
     and seen["Schedule.lua"] and seen["Consumables.lua"] and seen["RaidLeader.lua"] and seen["RaidLoot.lua"] and seen["RaidLeaderView.lua"], "one manifest contains every guild feature")
 check(manifest:find("Consumables.lua", 1, true) < manifest:find("RaidLeader.lua", 1, true), "consumable rules load before raid tools")
 check(manifest:find("RaidLeader.lua", 1, true) < manifest:find("RaidCooldowns.lua", 1, true)
@@ -298,6 +313,7 @@ candidate:Click()
 check(C.db.records[101][3] == candidateName and UI.browser.search:GetText() == "Raider",
     "clicking the queried name assigns the player without clearing the filter")
 -- Native layer adjustments and parent resizing must not require tab cycling.
+UI.browser.search.scripts.OnMouseDown()
 cf.ChatEditBox:SetFrameLevel(1800); UI:RefreshTabs()
 check(UI.panel:GetFrameLevel() > 1800, "native layer changes are handled while the panel is open")
 UI.panel:SetSize(700, 420); UI:Refresh()
@@ -417,11 +433,15 @@ C_ChatInfo.InChatMessagingLockdown = function() return chatRestriction end
 chatRestriction = true
 ctx.addon.Roster.stateEvents.scripts.OnEvent(ctx.addon.Roster.stateEvents, "ADDON_RESTRICTION_STATE_CHANGED", 5, 1)
 ctx.advance(0)
-check(not lookup.Results:IsShown() and search:GetText() == "Raider", "restriction temporarily hides results while retaining the typed query")
+check(lookup.Results:IsShown() and lookup.Results.localView and search:GetText() == "Raider"
+    and #lookup.Results.members == 1 and lookup.Results.members[1].name == raider.name
+    and not lookup.Native.target and not lookup.Native.pick:IsShown() and not decoration.name
+    and decoration.icon.atlas == "roleicon-tiny-healer" and decoration.team:GetText() == "|cffC399FFZ|r",
+    "restriction replaces live bindings with read-only saved results and preserves the query")
 chatRestriction = false
 ctx.addon.Roster.stateEvents.scripts.OnEvent(ctx.addon.Roster.stateEvents, "ADDON_RESTRICTION_STATE_CHANGED", 5, 0)
 ctx.advance(0)
-check(lookup.Results:IsShown() and lookup.Results.rows[1].member.name == raider.name
+check(lookup.Results:IsShown() and not lookup.Results.localView and lookup.Native.target and lookup.Results.rows[1].member.name == raider.name
     and decoration.icon.atlas == "roleicon-tiny-healer" and decoration.prof:IsShown(),
     "unrestricted search results and metadata recover without scrolling or retyping")
 C_ChatInfo.InChatMessagingLockdown = originalRestriction
@@ -446,7 +466,8 @@ cf.RosterTab:Click()
 check(not professions.active and not professions.panel:IsShown(), "native roster tab closes the professions overlay")
 check(search:GetText() == "Raider" and lookup.Results:IsShown(), "profession editing leaves the original roster query intact")
 local statistics = ctx.addon.Statistics
-statistics.tab:Click()
+ctx.addon.Armory.tab:Click()
+ctx.addon.Armory.statisticsButton:Click()
 check(statistics.active and not UI.active and not professions.active and ForeverRaidRosterAPI.IsTeamsOpen(),
     "statistics opens as the only overlay and suspends the native search click bridge")
 lookup.Native.pick.scripts.OnUpdate()
@@ -454,7 +475,71 @@ check(not lookup.Native.pick:IsShown() and cf:GetDisplayMode() == COMMUNITIES_FR
     "filtered roster picks cannot intercept statistics clicks or change native display mode")
 cf.RosterTab:Click()
 check(not statistics.active and not statistics.data and search:GetText() == "Raider", "native roster restores the prior search after closing statistics")
+local R, view = lookup.Roster, lookup.Results
+local officer = C:Resolve("Officer")
+assert(C:SaveSlot(2, 1, officer.name, 2, 3, 1))
+assert(C:Rename(2, "Team Alpha"))
+assert(C:SetRole(C.me.name, 1))
+C:SetRole(officer.name, 3)
+C:SetRole(raider.name, 2)
+assert(C:SetProfessions(186, 300, 202, 280, 0, 0, 0, officer.name))
+assert(C:SetProfessions(197, 300, 0, 0, 0, 0, 0, raider.name))
+search:SetText("")
+local provider, originalList = list.ScrollBox:GetDataProvider(), list.sortedMemberList
+Enum.ClubMemberPresence = {Offline = 1, OnlineMobile = 2}
+TimeUtil = {GetRecentTimeDate = function(y, m, d, h) return d .. " days" end}
+for _, m in ipairs(originalList) do
+    if m.name == "Sleeper-Realm" then
+        m.presence = Enum.ClubMemberPresence.Offline
+        m.lastOnlineYear, m.lastOnlineMonth, m.lastOnlineDay, m.lastOnlineHour = 0, 0, 4, 1
+    end
+end
+local function order()
+    local names = {}
+    for i, member in ipairs(view.members) do names[i] = member.name:match("^[^-]+") end
+    return table.concat(names, " ")
+end
+check(R.roleHeader:IsVisible() and R.professionHeader:IsVisible() and R.teamHeader:IsVisible(), "custom headers visible")
+R.roleHeader:Click()
+check(order() == "Master Raider Officer Sleeper" and R.roleHeader.arrow[1]:IsShown(), "sort full roster by role")
+check(view.rows[4].cells[4]:GetText() == "4 days" and view.rows[4].cells[3].color[1] == 0.5,
+    "sorted roster preserves last-online time and dims offline members")
+search:SetText("Sleeper"); ctx.advance(0.06)
+check(view.rows[1].offline, "filtered sort updates offline styling")
+search:SetText("")
+check(not view.rows[1].offline and view.rows[1].cells[4].color[1] == 1, "recycled rows restore online colors")
+R.roleHeader:Click()
+check(order() == "Officer Raider Master Sleeper" and R.reverseSort, "reverse roles with unset last")
+view.rows[1]:Click()
+check(lookup.Native.target.memberInfo.name == officer.name, "sorted click resolves correct native member")
+check(list.ScrollBox:GetDataProvider() == provider and list.sortedMemberList == originalList,
+    "custom sorting leaves Blizzard's provider and list in place")
+assert(C:SetRole(C.me.name, 3))
+check(order() == "Master Officer Raider Sleeper", "live role updates re-sort with alphabetical ties")
+R.professionHeader:Click()
+check(order() == "Master Officer Raider Sleeper" and not R.roleHeader.arrow[1]:IsShown(), "sort by displayed professions")
+R.professionHeader:Click()
+check(order() == "Raider Officer Master Sleeper", "reverse professions with unset last")
+R.teamHeader:Click()
+check(order() == "Officer Raider Master Sleeper", "team initials precede unassigned players")
+assert(C:Rename(1, "Team Aardvark"))
+check(order() == "Raider Officer Master Sleeper", "team name breaks matching initials after rename")
+search:SetText("Raider")
+R.teamHeader:Click()
+ctx.advance(0.06)
+check(order() == "Raider" and R.reverseSort, "header click applies pending search")
+list:SortByColumnIndex(3, true)
+list:RefreshListDisplay()
+check(R.sortColumn == "team" and order() == "Raider", "automatic native refresh retains custom sort")
+CommunitiesMemberListColumnDisplay_OnClick(list.ColumnDisplay, 3)
+check(not R.sortColumn and order() == "Raider", "native header clears custom order while keeping query")
+search:SetText("")
+R.teamHeader:Click()
+R.teamHeader.scripts.OnClick(R.teamHeader, "RightButton")
+check(not R.sortColumn and not view:IsShown() and not view.members, "right click restores stock roster")
+R.roleHeader:Click()
 cf:Hide()
+check(not R.sortColumn and not R.roleHeader.arrow[1]:IsShown(), "closing resets roster sorting")
 check(search:GetText() == "", "closing clears search state")
 check(decoration.name == nil and lookup.Results.members == nil, "closing clears shared-column targets and search references")
 print(("PASS native guild-window lifecycle (%s): %d checks"):format(ctx.reverse and "lookup first" or "teams first", checks))

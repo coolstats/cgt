@@ -17,7 +17,7 @@ $changelog = [System.IO.File]::ReadAllText($changelogSource)
 if (($changelog -split '\r?\n')[0] -ne "Cool Guild Tools $version") {
     throw 'Update CHANGELOG.txt to match the release version before packaging.'
 }
-$runtimeFiles = @('ForeverRaidTeams.toc') + @($manifest | Where-Object { $_ -match '^[A-Za-z][A-Za-z0-9_]*\.lua$' })
+$runtimeFiles = @('ForeverRaidTeams.toc', 'VioletGemHD.tga') + @($manifest | Where-Object { $_ -match '^[A-Za-z][A-Za-z0-9_]*\.lua$' })
 $archivePath = & (Join-Path $PSScriptRoot 'Build.ps1')
 $archivePath = (Resolve-Path -LiteralPath $archivePath).Path
 

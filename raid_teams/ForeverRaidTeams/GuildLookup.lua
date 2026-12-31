@@ -7,20 +7,14 @@ local query = ""
 local selectedClubId
 local resetting, installed = false, false
 local resultsView, OnRosterRefreshed, LayoutControls
+local directoryButton, directoryChoice
 local Native = addon.Native
 local function ClickInset() return ForeverRaidRosterAPI and (ForeverRaidRosterAPI.ResultClickInset or 128) or 86 end
-if SlashCmdList then
-    SLASH_GUILDLOOKUP1 = "/guildlookup"
-    SlashCmdList.GUILDLOOKUP = function()
-        DEFAULT_CHAT_FRAME:AddMessage("Cool Guild Tools 0.9.67: " .. Native.status .. "; " .. Native.panel
-            .. "; secure clicks " .. Native.clicks .. "; addon clicks " .. Native.attempts)
-    end
-end
 
 local function ClearResults()
     Native:Release()
     if not resultsView then return end
-    resultsView.members, resultsView.offset = nil, 0
+    resultsView.members, resultsView.offset, resultsView.localView = nil, 0, nil
     resultsView.empty:Hide()
     for _, row in ipairs(resultsView.rows) do
         if ForeverRaidRosterAPI then ForeverRaidRosterAPI.ClearResult(row) end
@@ -43,11 +37,21 @@ local function IsSearchable()
         return false
     end
     local club = memberList:GetSelectedClubInfo()
+    if (issecretvalue and issecretvalue(club)) or (club and canaccesstable and not canaccesstable(club))
+        or (club and issecretvalue and issecretvalue(club.clubType)) then return false end
     return club and club.clubType == Enum.ClubType.Guild and not memberList:IsDisplayingProfessions()
 end
 
+local function ClearSort()
+    if addon.Roster and addon.Roster.sortColumn then
+        addon.Roster:SetSort(nil)
+        resultsView.offset = 0
+    end
+end
 local function ResetSearch()
+    directoryChoice = nil
     CancelPending()
+    ClearSort()
     terms, query = nil, ""
     resetting = true
     searchBox:SetText("")
@@ -61,8 +65,8 @@ end
 local function RefreshSearch()
     timer = nil
     if IsSearchable() then
+        resultsView.offset = 0
         OnRosterRefreshed()
-        if resultsView then resultsView.offset = 0; resultsView:Render() end
     end
 end
 
@@ -96,9 +100,31 @@ LayoutControls = function()
     controls:ClearAllPoints()
     controls:SetPoint("BOTTOMRIGHT", memberList, "TOPRIGHT", -reserved, 29)
     controls:SetWidth(width)
-    local showCount = width >= 250
+    local saved = directoryButton and directoryButton:IsShown()
+    local showCount = width >= 250 and not saved
     counter:SetShown(showCount)
-    searchBox:SetWidth(width - (showCount and 105 or 6))
+    searchBox:SetWidth(math.max(60,width - ((showCount or saved) and 105 or 6)))
+end
+
+local function ShowDirectory(directory, sorting)
+    Native:Release()
+    local api, matches = ForeverRaidRosterAPI, {}
+    local offline = memberList.showOfflinePlayers
+    if issecretvalue and issecretvalue(offline) then offline = true end
+    for _, m in ipairs(directory) do
+        if offline or m.online then
+            local item = {name=m.name, classID=m.classID, level=m.level, guildRank=m.rankName,
+                zone=m.online and "Online" or "Offline"}
+            if not terms or Search.Matches(item, terms, api.Role, api.Professions, api.Teams) then
+                matches[#matches+1] = item
+            end
+        end
+    end
+    if sorting then addon.Roster:SortMembers(matches) end
+    resultsView.localView, resultsView.members = true, matches
+    resultsView:Show()
+    resultsView:Render()
+    resultsView.empty:SetShown(#matches == 0)
 end
 
 OnRosterRefreshed = function()
@@ -112,13 +138,26 @@ OnRosterRefreshed = function()
         return
     end
     local clubId = memberList:GetSelectedClubId()
+    if issecretvalue and issecretvalue(clubId) then ResetSearch(); controls:Hide(); return end
     if selectedClubId ~= clubId then
         ResetSearch()
         selectedClubId = clubId
     end
-    LayoutControls()
     emptyMessage:Hide()
-    if not terms then
+    local roster = addon.Roster
+    if roster and roster.sortColumn and not roster:Context() then ClearSort() end
+    local sorting = roster and roster.sortColumn
+    local directory, unreadable
+    if roster and roster.LocalDirectory then directory, unreadable = roster:LocalDirectory() end
+    if not directory then directoryChoice = nil end
+    local useLocal = directory and (terms or sorting or directoryChoice or (directoryChoice == nil and unreadable))
+    directoryButton:SetShown(directory ~= nil)
+    LayoutControls()
+    directoryButton:SetText(useLocal and "Live roster" or "Saved roster")
+    searchBox.Hint:SetText(useLocal and "Search saved roster..." or "Search guild...")
+    if useLocal then ShowDirectory(directory, sorting); return end
+    if resultsView.localView and (terms or sorting) then ClearResults() end
+    if not terms and not sorting then
         ClearResults()
         counter:SetText("")
         return
@@ -141,7 +180,7 @@ OnRosterRefreshed = function()
         if member and not member.professionHeaderId then
             total = total + 1
             local api = ForeverRaidRosterAPI
-            if Search.Matches(member, terms, api and api.Role, api and api.Professions, api and api.Teams) then
+            if not terms or Search.Matches(member, terms, api and api.Role, api and api.Professions, api and api.Teams) then
                 matches = matches + 1
                 results[matches] = member
             end
@@ -149,17 +188,45 @@ OnRosterRefreshed = function()
     end
     -- The filtered view belongs to this addon. Never install an addon-created
     -- provider in Blizzard's ScrollBox or write into native member/row tables.
+    if sorting then roster:SortMembers(results) end
     resultsView.members = results
     resultsView:Show()
     resultsView:Render()
-    counter:SetFormattedText("%d / %d", matches, total)
+    if terms then counter:SetFormattedText("%d / %d", matches, total) else counter:SetText("") end
     resultsView.empty:SetShown(matches == 0 and clubId ~= nil and C_Club.AreMembersReady(clubId))
+end
+
+-- A custom sort also uses these rows when there is no search term. Match
+-- Blizzard's offline styling without depending on the synced CGT profile.
+local function displayZone(member)
+    local presence = Enum.ClubMemberPresence
+    if not presence or (issecretvalue and issecretvalue(member.presence)) then return member.zone or "" end
+    if member.presence == presence.Offline then
+        local y, m, d, h = member.lastOnlineYear, member.lastOnlineMonth, member.lastOnlineDay, member.lastOnlineHour
+        if TimeUtil and TimeUtil.GetRecentTimeDate
+            and not (issecretvalue and (issecretvalue(y) or issecretvalue(m) or issecretvalue(d) or issecretvalue(h)))
+            and y and m and d and h then
+            return TimeUtil.GetRecentTimeDate(y, m, d, h), true
+        end
+        return COMMUNITIES_PRESENCE_OFFLINE or "Offline", true
+    end
+    if member.presence == presence.OnlineMobile then return COMMUNITIES_PRESENCE_MOBILE_CHAT or "Mobile" end
+    return member.zone or ""
 end
 
 local function CreateResultsView()
     local f = CreateFrame("Frame", nil, memberList)
     resultsView, addon.Results = f, f
     f.rows, f.offset = {}, 0
+    function f:SortBy(column)
+        if not IsSearchable() then return end
+        CancelPending()
+        Native:CancelPick()
+        searchBox:ClearFocus()
+        if selectedClubId ~= memberList:GetSelectedClubId() then OnRosterRefreshed() end
+        addon.Roster:SetSort(column)
+        RefreshSearch()
+    end
     f:SetPoint("TOPLEFT", memberList, "TOPLEFT")
     f:SetPoint("BOTTOMRIGHT", memberList, "BOTTOMRIGHT")
     f:SetFrameLevel(memberList.ScrollBox:GetFrameLevel() + 5)
@@ -175,7 +242,7 @@ local function CreateResultsView()
         local hovered = Native.owner
         Native:CancelPick()
         if not self.members then return end
-        if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then ClearResults(); return end
+        if not self.localView and C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then ClearResults(); return end
         local count = #self.members
         local visible = math.max(1, math.min(#self.rows, math.floor(self:GetHeight() / 24)))
         self.offset = math.max(0, math.min(self.offset, math.max(0, count - visible)))
@@ -191,7 +258,8 @@ local function CreateResultsView()
                 row.cells[1]:SetText(member.level or "")
                 row.cells[2]:SetText("")
                 row.cells[3]:SetText(member.name or "")
-                row.cells[4]:SetText(member.zone or "")
+                local zone, offline = displayZone(member)
+                row.cells[4]:SetText(zone)
                 row.cells[5]:SetText(member.guildRank or "")
                 row.cells[6]:SetText(member.memberNote or "")
                 local info = member.classID and C_CreatureInfo.GetClassInfo(member.classID)
@@ -200,12 +268,21 @@ local function CreateResultsView()
                 row.icon:SetShown(coords ~= nil)
                 if coords then row.icon:SetTexCoord(unpack(coords)) end
                 local color = info and RAID_CLASS_COLORS and RAID_CLASS_COLORS[info.classFile]
-                row.cells[3]:SetTextColor(color and color.r or 1, color and color.g or 0.82, color and color.b or 0)
-                if ForeverRaidRosterAPI then ForeverRaidRosterAPI.DecorateResult(row, member.name) end
+                if row.offline ~= offline then
+                    row.offline = offline
+                    local c = offline and 0.5 or 1
+                    for _, cell in ipairs(row.cells) do cell:SetTextColor(c, c, c) end
+                end
+                if not offline then
+                    row.cells[3]:SetTextColor(color and color.r or 1, color and color.g or 0.82, color and color.b or 0)
+                end
+                if ForeverRaidRosterAPI then ForeverRaidRosterAPI.DecorateResult(row, member.name, self.localView) end
             end
         end
-        local target = hovered and hovered:IsVisible() and hovered.member and hovered or self.rows[1]
-        if target.member then Native:Prepare(target, target.member, ClickInset()) end
+        -- Avoid preparing a distant native row just because a header was
+        -- clicked. A sorted, unfiltered list prepares on mouseover.
+        local target = hovered and hovered:IsVisible() and hovered.member and hovered or (terms and self.rows[1])
+        if not self.localView and target and target.member then Native:Prepare(target, target.member, ClickInset()) end
     end
     f.scroll:SetScript("OnValueChanged", function(_, value)
         if not f.settingScroll then f.offset = math.floor(value + 0.5); f:Render() end
@@ -235,12 +312,30 @@ local function CreateResultsView()
         row:SetScript("OnClick", function(_, button)
             local member = row.member
             if not member or not Search.CanRead(member) then return end
+            if f.localView then
+                searchBox:SetText(button == "RightButton" and "" or member.name)
+                return
+            end
             if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return end
             Native:FallbackClick(row, member, ClickInset())
         end)
         row:SetScript("OnEnter", function()
             local member = row.member
             if not member or not Search.CanRead(member) then return end
+            if f.localView then
+                local api = ForeverRaidRosterAPI
+                local _, teams = api.Teams(member.name)
+                GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+                GameTooltip:AddLine(member.name)
+                GameTooltip:AddLine(({"Tank","Healer","DPS"})[api.Role(member.name)] or "Role unset", 1,1,1)
+                if teams and teams ~= "" then GameTooltip:AddLine(teams,1,1,1,true) end
+                local professions = api.Professions(member.name)
+                if professions ~= "" then GameTooltip:AddLine(professions,1,1,1,true) end
+                GameTooltip:AddLine("Saved roster / last known status",0.7,0.8,1)
+                GameTooltip:AddLine("Click to isolate. Right-click to clear. Use Live roster for member actions.",1,1,1,true)
+                GameTooltip:Show()
+                return
+            end
             if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then return end
             Native:Prepare(row, member, ClickInset())
             GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
@@ -264,7 +359,10 @@ local function ConnectRosterBridge()
     local api = ForeverRaidRosterAPI
     if api and api ~= registeredBridge then
         registeredBridge = api
-        api.Listen(function() if memberList:IsVisible() and terms then OnRosterRefreshed() end end)
+        api.Listen(function()
+            if memberList:IsVisible() and (terms or directoryButton:IsShown()
+                or (addon.Roster and (addon.Roster.sortColumn or addon.Roster.unavailable))) then OnRosterRefreshed() end
+        end)
     end
 end
 
@@ -301,6 +399,15 @@ local function CreateControls()
     counter:SetPoint("LEFT", searchBox, "RIGHT", 8, 0)
     counter:SetPoint("RIGHT", controls, "RIGHT", 0, 0)
     counter:SetJustifyH("RIGHT")
+    directoryButton = CreateFrame("Button", nil, controls, "UIPanelButtonTemplate")
+    directoryButton:SetSize(94,22); directoryButton:SetPoint("RIGHT",controls,"RIGHT",0,0)
+    directoryButton:Hide()
+    directoryButton:SetScript("OnClick", function()
+        local useLocal = not resultsView.localView
+        ResetSearch()
+        directoryChoice = useLocal
+        RefreshSearch()
+    end)
 
     emptyMessage = resultsView.empty
 
@@ -349,13 +456,21 @@ local function Install()
         if registeredBridge then bridgeLoader:UnregisterAllEvents(); bridgeLoader:SetScript("OnEvent", nil) end
     end)
     hooksecurefunc(memberList, "RefreshListDisplay", OnRosterRefreshed)
+    if memberList.SortByColumnIndex then
+        -- Blizzard passes keepDirection for roster updates. Only a new
+        -- header click should take over from a custom sort.
+        hooksecurefunc(memberList, "SortByColumnIndex", function(_, _, keepDirection)
+            if not keepDirection then ClearSort() end
+        end)
+    end
     local securityEvents = CreateFrame("Frame", nil, memberList)
-    for _, event in ipairs({"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "ENCOUNTER_START", "ENCOUNTER_END"}) do
+    for _, event in ipairs({"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "ENCOUNTER_START", "ENCOUNTER_END", "ADDON_RESTRICTION_STATE_CHANGED"}) do
         securityEvents:RegisterEvent(event)
     end
     securityEvents:SetScript("OnEvent", function()
         if memberList:IsVisible() then OnRosterRefreshed() end
     end)
+    memberList:HookScript("OnShow", OnRosterRefreshed)
     memberList:HookScript("OnHide", function()
         ResetSearch()
         selectedClubId = nil

@@ -265,16 +265,3 @@ events:SetScript("OnEvent", function(_, event)
     elseif event == "PARTY_LEADER_CHANGED" then addon.Assisting:LeadershipChanged()
     else addon.Assisting:Wake() end
 end)
-if SlashCmdList then
-    SLASH_CGTASSIST1 = "/cgtassist"
-    SlashCmdList.CGTASSIST = function(input)
-        local command, teamText = (input or ""):lower():match("^%s*(%a*)%s*(%d*)%s*$")
-        local watcher = addon.Assisting
-        if command == "apply" then
-            local team = teamText ~= "" and tonumber(teamText) or watcher.selectedTeam or (addon.UI and addon.UI.team)
-            local ok, why = watcher:Apply(team)
-            if not ok then watcher:Publish(why) else watcher:Publish("Applying saved assists / waiting for raid confirmation") end
-        end
-        if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("Cool Guild Tools / " .. watcher.status .. " / /cgtassist apply [team] to reapply") end
-    end
-end

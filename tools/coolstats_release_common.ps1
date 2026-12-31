@@ -61,6 +61,17 @@ function Assert-CgtAssetPrivacy {
         $archive = [System.IO.Compression.ZipFile]::OpenRead($AssetPath)
         try {
             foreach ($entry in $archive.Entries) {
+                if ($entry.FullName -ceq 'ForeverRaidTeams/VioletGemHD.tga') {
+                    # Permit only the reviewed, metadata-free 128x128 BGRA texture.
+                    $sha = [System.Security.Cryptography.SHA256]::Create()
+                    $stream = $entry.Open()
+                    try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+                    finally { $stream.Dispose(); $sha.Dispose() }
+                    if ($digest -cne '6CA68D6CB4A7A4E5762438BE26D602F956F48DD99F2EAD15109DFA1A7965BBC9') {
+                        throw 'Unreviewed roster texture. Publishing must stop.'
+                    }
+                    continue
+                }
                 if ($entry.FullName -cne 'ForeverRaidTeams/LICENSE' -and $entry.FullName -notmatch '^ForeverRaidTeams/[A-Za-z0-9_]+\.(lua|toc)$') {
                     throw 'Unexpected release asset contents; publishing must stop.'
                 }

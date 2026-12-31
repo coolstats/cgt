@@ -106,8 +106,12 @@ function Groups:Tick()
         else self:Schedule(0.2); return end
     end
     local wanted, assigned, plannedNames, liveNames = {}, 0, {}, {}
+    local missingGuests = 0
     for _, e in ipairs(state.entries) do
-        if e.name then liveNames[(c.Canonical and c:Canonical(e.name) or e.name):lower()] = e end
+        if e.name then
+            local key = (c.Canonical and c:Canonical(e.name) or e.name):lower()
+            if liveNames[key] ~= nil then liveNames[key] = false else liveNames[key] = e end
+        end
     end
     for slot = 1, M.SLOTS do
         local record = c.db.records[r.team * 100 + slot]
@@ -116,7 +120,11 @@ function Groups:Tick()
             local nameKey = (c.Canonical and c:Canonical(record[3]) or record[3]):lower()
             if plannedNames[nameKey] then self:Stop("Resolve duplicate players in this team before grouping"); return end
             plannedNames[nameKey], assigned = true, assigned + 1
+            if not member and liveNames[nameKey] == false then
+                self:Stop("Auto groups stopped / ambiguous guest name: " .. record[3]); return
+            end
             local guid = member and member.guid or (liveNames[nameKey] and liveNames[nameKey].guid)
+            if not guid then missingGuests = missingGuests + 1 end
             if guid then
                 if wanted[guid] then self:Stop("Resolve duplicate players in this team before grouping"); return end
                 wanted[guid] = math.ceil(slot / 5)
@@ -126,7 +134,9 @@ function Groups:Tick()
     if assigned == 0 then self:Stop("Auto groups stopped / roster is empty"); return end
     local move, blocked = Groups.Plan(wanted, state.entries)
     if not move then
-        self:Publish(blocked and "Auto groups waiting / a target group is full" or "Groups match / Auto groups watching for joins")
+        if blocked then self:Publish("Auto groups waiting / a target group is full")
+        elseif missingGuests > 0 then self:Publish("Auto groups watching / unmatched guests: " .. missingGuests)
+        else self:Publish("Groups match / Auto groups watching for joins") end
         return -- No idle timer: joins and plan changes wake the controller.
     end
     if r.lastAction and self.now() - r.lastAction < 0.199 then
@@ -144,6 +154,30 @@ function Groups:Tick()
 end
 
 local function plain(v) return not issecretvalue or not issecretvalue(v) end
+local function raidName(unit, rosterName, regional)
+    if not plain(rosterName) or type(rosterName) ~= "string" then rosterName = nil end
+    local first, second
+    if UnitFullName then first, second = UnitFullName(unit) end
+    if not plain(first) or type(first) ~= "string" or first == "" then first = nil end
+    if not plain(second) or type(second) ~= "string" or second == "" then second = nil end
+    -- Forever can split a character's first name and surname. On other
+    -- clients the second field really is a realm and must stay distinct.
+    if first and first:find(" ", 1, true) then
+        if not second or (regional and first:sub(-#second-1) == " " .. second) then return C:Canonical(first) end
+        return C:Canonical(first .. "-" .. second)
+    end
+    local joined = first and second and (first .. " " .. second)
+    if joined and (regional or (rosterName and rosterName:lower() == joined:lower())) then return C:Canonical(joined) end
+    local display = GetUnitName and GetUnitName(unit, true)
+    if not plain(display) or type(display) ~= "string" then display = nil end
+    if joined and display and display:lower() == joined:lower() then return C:Canonical(joined) end
+    if not second or not first then
+        if rosterName and rosterName:find(" ", 1, true) then return C:Canonical(rosterName) end
+        if display and display:find(" ", 1, true) then return C:Canonical(display) end
+        if regional then return nil end
+    end
+    return C:Canonical(first and second and (first .. "-" .. second) or first or rosterName)
+end
 local function liveState()
     if InCombatLockdown() or (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) then
         return {blocked = true}
@@ -154,20 +188,15 @@ local function liveState()
     if not raid then return state end
     local size = GetNumGroupMembers()
     if not plain(size) or not M.Integer(size, 1, 40) then state.unavailable = true; return state end
+    local flag = RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled()
+    local regional = WOW_PROJECT_ID == (WOW_PROJECT_CAMELOT or 18) or (plain(flag) and flag == true)
     for index = 1, size do
         local name, _, group = GetRaidRosterInfo(index)
         local guid = UnitGUID("raid" .. index)
         if not plain(group) or not plain(guid) or not M.Integer(group, 1, 8) or not M.Guid(guid) then
             state.unavailable = true; return state
         end
-        local fullName
-        if UnitFullName then
-            local character, realm = UnitFullName("raid" .. index)
-            if plain(character) and plain(realm) and type(character) == "string" then
-                fullName = C:Canonical(type(realm) == "string" and realm ~= "" and (character .. "-" .. realm) or character)
-            end
-        end
-        if not fullName and plain(name) and type(name) == "string" then fullName = C:Canonical(name) end
+        local fullName = raidName("raid" .. index, name, regional)
         state.entries[#state.entries + 1] = {index = index, guid = guid, group = group, name = fullName}
     end
     return state
@@ -184,8 +213,9 @@ addon.Grouping = Groups.New(C, {available = function()
     swap = function(a, b) return call(SwapRaidSubgroup, a, b) end},
     function(delay, fn) return C_Timer.NewTimer(delay, fn) end, function() return GetTime() end)
 local events = CreateFrame("Frame")
-for _, event in ipairs({"GROUP_ROSTER_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT", "ADDON_RESTRICTION_STATE_CHANGED"}) do events:RegisterEvent(event) end
-events:SetScript("OnEvent", function(_, event)
+for _, event in ipairs({"GROUP_ROSTER_UPDATE", "UNIT_NAME_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT", "ADDON_RESTRICTION_STATE_CHANGED"}) do events:RegisterEvent(event) end
+events:SetScript("OnEvent", function(_, event, unit)
+    if event == "UNIT_NAME_UPDATE" and (not addon.Grouping.run or not plain(unit) or type(unit) ~= "string" or not unit:match("^raid%d+$")) then return end
     if event == "PLAYER_LOGOUT" then addon.Grouping:Stop("Auto groups stopped / logged out")
     elseif event == "PLAYER_REGEN_DISABLED" then
         if addon.Grouping.timer then addon.Grouping.timer:Cancel(); addon.Grouping.timer = nil end

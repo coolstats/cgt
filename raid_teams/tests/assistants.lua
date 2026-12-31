@@ -2,6 +2,7 @@ local addon = {}
 assert(loadfile("raid_teams/ForeverRaidTeams/Model.lua"))("ForeverRaidTeams", addon)
 addon.Core = {}
 SlashCmdList = {}
+assert(loadfile("raid_teams/ForeverRaidTeams/Commands.lua"))("ForeverRaidTeams", addon)
 function CreateFrame()
     return {events = {}, scripts = {}, RegisterEvent = function(f, event) f.events[event] = true end,
         SetScript = function(f, event, callback) f.scripts[event] = callback end}

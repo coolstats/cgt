@@ -78,8 +78,11 @@ check(not e.run and not e.timer and not weak[1], "stop drops all session tables 
 
 e, c, s, calls, advance = fixture(true)
 for i = #s.entries, 3, -1 do table.remove(s.entries, i) end
+assert(M.Edit(c.db, c.me.guid, 102, "", 0, 0, 0))
+assert(M.Edit(c.db, c.me.guid, 141, "Member2", 8, 3, 1))
+s.entries[2].group = 7
 check(e:Start(1), "watch a partly formed raid")
-advance(1); check(#calls == 0 and not e.timer, "correct existing members stay in place")
+advance(1); check(#calls == 0 and not e.timer, "a benched player already in the live raid stays untouched")
 s.entries[#s.entries + 1] = {index = 3, guid = c.members.Member20.guid, group = 1}
 e:Wake(); advance(1)
 check(s.entries[3].group == 4 and #calls == 1, "a late join automatically moves into saved Group 4")

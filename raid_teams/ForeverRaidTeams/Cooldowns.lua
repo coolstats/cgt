@@ -113,10 +113,20 @@ function A:Queue(delay, force)
     self.timer = C_Timer.NewTimer(delay, function() self.timer = nil; self:Scan() end)
 end
 function A:Request(callback)
-    if not self.worldReady then if callback then callback("Wait until you are in the world", false) end; return end
-    if self.lastManual and GetTime() - self.lastManual < 5 then if callback then callback("Wait a few seconds before refreshing again", false) end; return end
+    local reason
+    if not self.worldReady then reason = "Wait until you are in the world."
+    elseif self.lastManual and GetTime() - self.lastManual < 5 then reason = "Wait five seconds between crafting cooldown scans." end
+    if reason then
+        if callback then callback(reason, false) end
+        return reason
+    end
     self.lastManual, self.callback, self.report = GetTime(), callback, callback == nil
     self.retries = 0; self:Cancel(); self:Queue(0.1, true)
+    if not C.db or not C.me or not C.guild then return "Crafting scan queued until your guild roster loads." end
+    if (InCombatLockdown and InCombatLockdown()) or
+        (C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown()) then
+        return "Crafting scan queued until restrictions end."
+    end
 end
 function A:Scan()
     if not self.worldReady or not self.pending then return end
@@ -175,7 +185,3 @@ events:SetScript("OnEvent", function(_, event, unit, _, spell)
         if trackedCasts[spell] then A.retries = 0; A:Cancel(); A:Queue(2) end
     end
 end)
-if SlashCmdList then
-    SLASH_CGTCOOLDOWNS1 = "/cgtcd"
-    SlashCmdList.CGTCOOLDOWNS = function() A:Request() end
-end
